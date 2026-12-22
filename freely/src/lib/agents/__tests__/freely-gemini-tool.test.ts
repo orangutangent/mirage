@@ -238,12 +238,12 @@ describe('FreelyGeminiTool.executePromptWithStreaming — Tauri context', () => 
 
     await makeTool().executePromptWithStreaming(toSessionID(generateId()), 'Hello');
 
-    expect(mockInvoke).toHaveBeenCalledWith(
+    expect(mockInvoke.mock.calls[0].slice(0, 2)).toEqual([
       'run_gemini',
       expect.objectContaining({
         payload: expect.objectContaining({ apiKey: 'gapi-test-key' }),
       })
-    );
+    ]);
   });
 
   it('passes null apiKey when no GOOGLE_API_KEY is set (OAuth path)', async () => {
@@ -252,12 +252,12 @@ describe('FreelyGeminiTool.executePromptWithStreaming — Tauri context', () => 
 
     await makeTool().executePromptWithStreaming(toSessionID(generateId()), 'Hello');
 
-    expect(mockInvoke).toHaveBeenCalledWith(
+    expect(mockInvoke.mock.calls[0].slice(0, 2)).toEqual([
       'run_gemini',
       expect.objectContaining({
         payload: expect.objectContaining({ apiKey: null }),
       })
-    );
+    ]);
   });
 
   it('updates task model when taskId and resolvedModel are both available', async () => {

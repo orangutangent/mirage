@@ -124,10 +124,10 @@ export interface Message {
 // ============================================================================
 
 /** Supported agentic coding tool types */
-export type ToolType = 'claude-code' | 'codex' | 'gemini' | 'opencode';
+export type ToolType = 'claude-code' | 'codex' | 'gemini' | 'cursor-agent' | 'opencode';
 
 /** Agentic coding tool names (UI display) */
-export type AgenticToolName = 'claude-code' | 'codex' | 'gemini' | 'opencode';
+export type AgenticToolName = 'claude-code' | 'codex' | 'gemini' | 'cursor-agent' | 'opencode';
 
 // ============================================================================
 // Streaming Callbacks

@@ -118,6 +118,8 @@ pub fn run() {
             agents::run_claude,
             agents::run_codex,
             agents::run_gemini,
+            agents::run_cursor,
+            agents::list_cli_models,
             agents::kill_agent_process,
             claude_config::get_claude_md,
             claude_config::update_claude_md,
@@ -126,6 +128,7 @@ pub fn run() {
             speaker::get_local_whisper_status,
         ])
         .setup(|app| {
+            tauri::async_runtime::spawn(agents::cli_path());
             // Migrate pluely.db → freely.db for existing users before the SQL plugin
             // opens the database for the first time.
             migrate_pluely_db(app.handle());

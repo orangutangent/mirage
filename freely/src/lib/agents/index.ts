@@ -86,3 +86,5 @@ export {
 export { FreelyClaudeTool } from './claude/freely-claude-tool.js';
 export { FreelyCodexTool } from './codex/freely-codex-tool.js';
 export { FreelyGeminiTool } from './gemini/freely-gemini-tool.js';
+
+export { FreelyCursorTool } from './cursor/freely-cursor-tool';

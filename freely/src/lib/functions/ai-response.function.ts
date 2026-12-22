@@ -97,6 +97,7 @@ export async function* fetchAIResponse(params: {
       yield* freelyAgentOrchestrator.execute({
         toolType: selectedProvider.provider as AgentProviderId,
         userMessage,
+        imagesBase64,
         systemPrompt: enhancedSystemPrompt,
         history: needsHistory
           ? history.map((m) => ({
@@ -317,7 +318,7 @@ export async function* fetchAIResponse(params: {
     }
   } catch (error) {
     throw new Error(
-      `Error in fetchAIResponse: ${
+      `${
         error instanceof Error ? error.message : "Unknown error"
       }`
     );

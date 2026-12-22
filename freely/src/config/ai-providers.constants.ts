@@ -137,6 +137,7 @@ export const AI_PROVIDERS = [
  * IDs must match AGENT_PROVIDER_IDS in src/lib/agents/orchestrator.ts.
  */
 export const AGENT_PROVIDERS = [
+  { id: "cursor-agent", isAgent: true, streaming: true },
   {
     id: "claude-code",
     isAgent: true,

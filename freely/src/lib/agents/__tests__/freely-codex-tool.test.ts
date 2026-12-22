@@ -105,17 +105,17 @@ describe('FreelyCodexTool.executePromptWithStreaming — missing API key', () =>
     delete (window as any).__TAURI_INTERNALS__;
   });
 
-  it('returns error result when OPENAI_API_KEY is not set', async () => {
+  it('allows OAuth when OPENAI_API_KEY is not set', async () => {
     const result = await makeTool().executePromptWithStreaming(
       toSessionID(generateId()),
       'Hello'
     );
-    expect(result.error).toContain('OPENAI_API_KEY not found');
+    expect(result.error).toBeUndefined();
     expect(result.toolType).toBe('codex');
     expect(result.assistantMessageIds).toEqual([]);
   });
 
-  it('does NOT invoke streaming callbacks when API key is missing', async () => {
+  it('does not invoke callbacks outside Tauri', async () => {
     const cbs = makeCallbacks();
     await makeTool().executePromptWithStreaming(
       toSessionID(generateId()),
@@ -275,12 +275,12 @@ describe('FreelyCodexTool.executePromptWithStreaming — Tauri context', () => {
 
     await makeTool().executePromptWithStreaming(toSessionID(generateId()), 'Hello');
 
-    expect(mockInvoke).toHaveBeenCalledWith(
+    expect(mockInvoke.mock.calls[0].slice(0, 2)).toEqual([
       'run_codex',
       expect.objectContaining({
         payload: expect.objectContaining({ apiKey: 'sk-test-key' }),
       })
-    );
+    ]);
   });
 
   it('updates task model when taskId and resolvedModel are provided', async () => {

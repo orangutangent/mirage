@@ -29,8 +29,8 @@ describe('AGENT_PROVIDER_IDS', () => {
     expect(AGENT_PROVIDER_IDS).toContain('gemini-sdk');
   });
 
-  it('has exactly three providers', () => {
-    expect(AGENT_PROVIDER_IDS).toHaveLength(3);
+  it('has exactly four providers', () => {
+    expect(AGENT_PROVIDER_IDS).toHaveLength(4);
   });
 });
 
@@ -141,10 +141,10 @@ describe('FreelyAgentOrchestrator.execute', () => {
   });
 
   describe('codex', () => {
-    it('throws OPENAI_API_KEY error when no key is set', async () => {
+    it('uses OAuth by default', async () => {
       await expect(
         collectAll(orchestrator.execute({ toolType: 'codex', userMessage: 'Hello!' }))
-      ).rejects.toThrow('OPENAI_API_KEY is required');
+      ).resolves.toEqual([]);
     });
 
     it('yields nothing for codex with API key in non-Tauri context', async () => {
@@ -237,5 +237,33 @@ describe('FreelyAgentOrchestrator.getAvailableTools', () => {
     expect(tools['claude-code']).toBe(true);
     expect(tools['codex']).toBe(true);
     expect(tools['gemini-sdk']).toBe(true);
+  });
+});
+
+describe('CLI attachments and resume', () => {
+  afterEach(() => {
+    delete (window as any).__TAURI_INTERNALS__;
+    localStorage.clear();
+  });
+  it.each(['codex', 'gemini-sdk', 'cursor-agent'] as const)('forwards two images and model to %s without keys', async toolType => {
+    const invoke = vi.fn().mockResolvedValue([{type:'partial', textChunk:'ok'}]);
+    (window as any).__TAURI_INTERNALS__ = {invoke};
+    const orchestrator = new FreelyAgentOrchestrator();
+    const imagesBase64 = ['a', 'b'];
+    expect(await collectAll(orchestrator.execute({toolType, imagesBase64, model:'custom', systemPrompt:'Be brief', userMessage:'check'}))).toEqual(['ok']);
+    const payload = invoke.mock.calls[0][1].payload;
+    expect(payload).toMatchObject({imagesBase64, model:'custom', systemPrompt:'Be brief'});
+    expect(payload.apiKey).toBeFalsy();
+  });
+
+  it('FreelyCursorTool resumes the same chat and surfaces CLI failures', async () => {
+    const invoke = vi.fn().mockResolvedValueOnce([{type:'partial',agentSessionId:'chat-id',textChunk:'Hi'}])
+      .mockRejectedValueOnce('Run cursor-agent login');
+    (window as any).__TAURI_INTERNALS__ = {invoke};
+    const orchestrator = new FreelyAgentOrchestrator();
+    const request = {toolType:'cursor-agent' as const,sessionId:'chat',userMessage:'Hello'};
+    await collectAll(orchestrator.execute(request));
+    await expect(collectAll(orchestrator.execute(request))).rejects.toThrow('Run cursor-agent login');
+    expect(invoke.mock.calls[1].slice(0, 2)).toEqual(['run_cursor', {payload:expect.objectContaining({agentSessionId:'chat-id'})}]);
   });
 });

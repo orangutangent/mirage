@@ -33,26 +33,6 @@ vi.mock('@tauri-apps/api/event', () => ({
   }),
 }));
 
-vi.mock('@tauri-apps/api/core', () => ({
-  invoke: vi.fn(async (_command: string, args?: any) => {
-    if (mockInvokeError) throw mockInvokeError;
-
-    // Find the listener for this session's event channel
-    const sessionId = args?.payload?.sessionId;
-    const eventName = `agent:stream:${sessionId}`;
-    const handler = eventListeners.get(eventName);
-
-    // Fire each mock event through the listener
-    if (handler && mockTauriEvents.length > 0) {
-      for (const event of mockTauriEvents) {
-        handler(event);
-      }
-    }
-
-    return undefined;
-  }),
-}));
-
 function makeTool() {
   return new FreelyClaudeTool(
     new LocalStorageTasksService(),
