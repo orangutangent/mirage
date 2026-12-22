@@ -46,6 +46,10 @@ export async function fetchSTT(params: STTParams): Promise<STTResult> {
       params.selectedProvider?.provider === "local-whisper"
     ) {
       const { invoke } = await import("@tauri-apps/api/core");
+      const modelPath = localStorage.getItem("mirage.whisper.path");
+      if (!modelPath) throw new Error("Load a Whisper model in Dev space first.");
+      const status = await invoke<{model_path?: string}>("get_local_whisper_status");
+      if (status.model_path !== modelPath) await invoke("init_local_whisper", {modelPath});
       const buffer = await params.audio.arrayBuffer();
       const bytes = new Uint8Array(buffer);
       const chunks: string[] = [];

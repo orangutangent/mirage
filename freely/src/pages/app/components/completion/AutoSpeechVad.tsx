@@ -94,14 +94,16 @@ const AutoSpeechVADInternal = ({
         const transcription = result.text;
 
         if (transcription) {
-          submit(transcription);
+          if (selectedSttProvider.provider === "local-whisper") {
+            setState((prev: {input: string}) => ({...prev, input: [prev.input, transcription].filter(Boolean).join(" ")}));
+          } else submit(transcription);
         }
       } catch (error) {
         console.error("Failed to transcribe audio:", error);
         setState((prev: any) => ({
           ...prev,
           error:
-            error instanceof Error ? error.message : "Transcription failed",
+            error instanceof Error ? error.message : String(error),
         }));
       } finally {
         setIsTranscribing(false);

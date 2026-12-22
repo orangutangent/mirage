@@ -1,4 +1,5 @@
 export const SPEECH_TO_TEXT_PROVIDERS = [
+  { id: "local-whisper", name: "Local Whisper", streaming: false },
   {
     id: "openai-whisper",
     name: "OpenAI Whisper",

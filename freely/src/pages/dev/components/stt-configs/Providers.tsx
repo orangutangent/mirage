@@ -1,6 +1,7 @@
 import { Button, Header, Input, Selection, TextInput } from "@/components";
 import { UseSettingsReturn } from "@/types";
 import curl2Json, { ResultJSON } from "@bany/curl-to-json";
+import { invoke } from "@tauri-apps/api/core";
 import { KeyIcon, TrashIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -18,6 +19,7 @@ export const Providers = ({
       const provider = allSttProviders?.find(
         (p) => p?.id === selectedSttProvider?.provider
       );
+      if (provider?.id === "local-whisper") {setLocalSelectedProvider(null); return;}
       if (provider) {
         const json = curl2Json(provider?.curl ?? '');
         setLocalSelectedProvider(json as ResultJSON);
@@ -49,6 +51,7 @@ export const Providers = ({
         <Selection
           selected={selectedSttProvider?.provider}
           options={allSttProviders?.map((provider) => {
+            if (provider.id === "local-whisper") return {label: "Local Whisper", value: provider.id};
             const json = curl2Json(provider?.curl ?? '');
             return {
               label: provider?.isCustom
@@ -67,6 +70,7 @@ export const Providers = ({
           }}
         />
       </div>
+      {selectedSttProvider.provider === "local-whisper" && <WhisperSetup />}
       {localSelectedProvider ? (
         <Header
           title={`Method: ${
@@ -225,3 +229,23 @@ export const Providers = ({
     </div>
   );
 };
+
+function WhisperSetup() {
+  const [path, setPath] = useState(localStorage.getItem("mirage.whisper.path") || "");
+  const [status, setStatus] = useState("");
+  async function load() {
+    setStatus("Loading…");
+    try {
+      await invoke("init_local_whisper", {modelPath:path.trim()});
+      localStorage.setItem("mirage.whisper.path", path.trim());
+      setStatus("Ready. Dictation inserts text into the draft.");
+    } catch (error) { setStatus(String(error)); }
+  }
+  return <div className="space-y-2 text-sm">
+    <label>Whisper.cpp model
+      <Input value={path} placeholder="/path/to/ggml-base.bin" onChange={e => setPath(e.target.value)} />
+    </label>
+    <Button disabled={!path.trim() || status === "Loading…"} onClick={load}>Load model</Button>
+    <output className="block">{status}</output>
+  </div>;
+}

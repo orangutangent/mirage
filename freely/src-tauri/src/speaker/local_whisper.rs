@@ -81,12 +81,12 @@ impl WhisperEngine {
             .map_err(|e| format!("Failed to create state: {}", e))?;
 
         let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
-        params.set_language(Some("en"));
+        params.set_language(if self.model_name.as_deref().is_some_and(|s|s.ends_with(".en")) {Some("en")} else {None});
         params.set_print_special(false);
         params.set_print_progress(false);
         params.set_print_realtime(false);
         params.set_print_timestamps(false);
-        params.set_single_segment(true);
+        params.set_single_segment(false);
         params.set_no_context(true);
 
         state
@@ -168,4 +168,21 @@ pub async fn get_local_whisper_status(app: AppHandle) -> Result<WhisperStatus, S
             model: None,
             model_path: None,
         }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    #[ignore = "requires MIRAGE_TEST_MODEL and a 16 kHz MIRAGE_TEST_WAV"]
+    fn synthetic_dictation() {
+        let mut engine = WhisperEngine::new();
+        engine.init(std::env::var("MIRAGE_TEST_MODEL").unwrap().into()).unwrap();
+        let wav = hound::WavReader::open(std::env::var("MIRAGE_TEST_WAV").unwrap()).unwrap();
+        let rate = wav.spec().sample_rate;
+        let samples: Vec<_> = wav.into_samples::<i16>().map(|s| s.unwrap() as f32 / 32768.).collect();
+        let text = engine.transcribe(&samples,rate).unwrap();
+        println!("Transcript: {text}");
+        assert!(text.to_lowercase().contains("speech recognition"));
+    }
 }
