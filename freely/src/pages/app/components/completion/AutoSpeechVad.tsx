@@ -52,6 +52,9 @@ const AutoSpeechVADInternal = ({
       : {};
 
   const vad = useMicVAD({
+    baseAssetPath: "/vad/",
+    onnxWASMBasePath: "/vad/",
+    model: "legacy",
     userSpeakingThreshold: 0.6,
     startOnLoad: true,
     additionalAudioConstraints: audioConstraints,

@@ -1,6 +1,18 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
+import { copyFileSync, mkdirSync, readdirSync } from "node:fs";
+
+// Keep microphone activation offline with the same assets in development and release.
+const vadDir = path.resolve(__dirname, "public/vad");
+mkdirSync(vadDir, {recursive:true});
+for (const name of ["silero_vad_legacy.onnx", "vad.worklet.bundle.min.js"]) {
+  copyFileSync(path.resolve(__dirname, "node_modules/@ricky0123/vad-web/dist", name), path.join(vadDir, name));
+}
+const ortDir = path.resolve(__dirname, "node_modules/onnxruntime-web/dist");
+for (const name of readdirSync(ortDir).filter(name => name.endsWith(".wasm"))) {
+  copyFileSync(path.join(ortDir, name), path.join(vadDir, name));
+}
 import tailwindcss from "@tailwindcss/vite";
 
 const host = process.env.TAURI_DEV_HOST;
