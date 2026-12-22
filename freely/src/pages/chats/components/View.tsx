@@ -258,6 +258,7 @@ const View = () => {
                     disabled={!supportsImages}
                   />
                   <ChatAudio
+                    disabled={completion.isLoading}
                     micOpen={completion.micOpen}
                     setMicOpen={completion.setMicOpen}
                     isRecording={completion.isRecording}

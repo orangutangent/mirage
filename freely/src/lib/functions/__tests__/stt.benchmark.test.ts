@@ -127,7 +127,7 @@ function makeSTTParams(
   return {
     provider,
     selectedProvider: {
-      provider: provider.name as string,
+      provider: provider.id ?? "test-provider",
       variables: { API_KEY: "test-key" },
     },
     audio,
@@ -199,7 +199,7 @@ describe.each(providerCases)(
         url: "https://api.example.com/transcribe",
         method: "POST",
         header: { Authorization: "Bearer test-key" },
-        form: {},
+        origin: curlTemplate,
         data: {},
         params: {},
       });
@@ -316,7 +316,7 @@ function loadFixtures(): Array<{ name: string; wavPath: string; expected: string
           const params: STTParams = {
             provider,
             selectedProvider: {
-              provider: provider.name as string,
+              provider: provider.id ?? "test-provider",
               variables,
             },
             audio,
@@ -330,7 +330,7 @@ function loadFixtures(): Array<{ name: string; wavPath: string; expected: string
           const wer = calculateWER(expected, result.text);
 
           console.log(
-            `[live] provider=${provider.name} fixture=${path.basename(wavPath)} wer=${wer.toFixed(3)} latency=${latencyMs}ms`
+            `[live] provider=${provider.id} fixture=${path.basename(wavPath)} wer=${wer.toFixed(3)} latency=${latencyMs}ms`
           );
 
           expect(wer).toBeLessThan(WER_THRESHOLD);

@@ -8,6 +8,7 @@ import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { TYPE_PROVIDER } from "@/types";
 import curl2Json from "@bany/curl-to-json";
 import { AudioSource } from "@/types/completion";
+export type { AudioSource } from "@/types/completion";
 
 export interface STTResult {
   text: string;
