@@ -82,6 +82,8 @@ export abstract class CliTool {
       const key = this.binary === 'codex' ? 'OPENAI_API_KEY' : this.binary === 'gemini' ? 'GOOGLE_API_KEY' : undefined;
       const payload = {
         sessionId: requestId, prompt, taskId, permissionMode,
+        trustTemporaryWorkspace: (this.binary === 'cursor-agent' || this.binary === 'gemini') &&
+          localStorage.getItem('mirage.scratch.' + this.binary) === 'true',
         model: options.model ?? (this.binary === 'claude' ? override : undefined),
         systemPrompt: options.systemPrompt, imagesBase64: options.imagesBase64 ?? [],
         apiKey: key ? override || getProviderVariable(key) : undefined,

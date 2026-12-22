@@ -127,6 +127,8 @@ pub struct AgentPayload {
     pub prompt: String,
     #[serde(default, rename = "imagesBase64")]
     pub images: Vec<String>,
+    #[serde(default, rename = "trustTemporaryWorkspace")]
+    pub trust_temporary_workspace: bool,
     #[serde(rename = "taskId")]
     #[allow(dead_code)]
     pub task_id: Option<String>,
@@ -601,13 +603,15 @@ fn configure(cmd: &mut Command, tool: &str, p: &AgentPayload, dir: Option<&tempf
         }
     }
     if let Some(dir) = dir {
-        if tool != "codex" {
+        if tool != "codex" && !p.trust_temporary_workspace {
             cmd.arg(if tool == "gemini" {
                 "--include-directories"
             } else {
                 "--add-dir"
             })
             .arg(dir.path());
+        }
+        if tool != "codex" {
             prompt.push_str("\n\nRead the attached PNG files before answering:");
         }
         for i in 0..p.images.len() {
@@ -720,8 +724,24 @@ async fn execute(app: AppHandle, tool: &str, p: AgentPayload) -> Result<Vec<Stre
         std::fs::create_dir_all(&path).map_err(|e| e.to_string())?;
         path
     };
-    cmd.current_dir(cwd);
     let dir = screenshots(&p.images)?;
+    // Only the fresh, private directory may be trusted. Never pass a project,
+    // a user-provided path, or the caller's working directory to these flags.
+    let scratch;
+    if p.trust_temporary_workspace && matches!(tool, "gemini" | "cursor-agent") {
+        scratch = tempfile::Builder::new()
+            .prefix("mirage-cli-")
+            .tempdir()
+            .map_err(|e| e.to_string())?;
+        cmd.current_dir(dir.as_ref().unwrap_or(&scratch).path());
+        if tool == "cursor-agent" {
+            cmd.args(["--sandbox", "enabled", "--trust"]);
+        } else {
+            cmd.arg("--skip-trust");
+        }
+    } else {
+        cmd.current_dir(cwd);
+    }
     configure(&mut cmd, tool, &p, dir.as_ref());
     let mut child = cmd.spawn().map_err(|e| format!("{bin}: {e}"))?;
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
@@ -747,13 +767,21 @@ async fn execute(app: AppHandle, tool: &str, p: AgentPayload) -> Result<Vec<Stre
         Ok::<_, std::io::Error>(String::from_utf8_lossy(&bytes).trim().to_owned())
     };
     let (status, stderr) = tokio::try_join!(read, errors).map_err(|e| format!("{bin}: {e}"))?;
-    if !status.success() || stream.output.is_empty() {
-        if !stderr.is_empty() {
-            return Err(stderr);
-        }
-        return Err(stream
+    if !status.success() || stream.output.is_empty() || stream.failure.is_some() {
+        let mut reason = stream
             .failure
-            .unwrap_or_else(|| format!("{bin}: no response ({status})")));
+            .unwrap_or_else(|| format!("{bin}: no response ({status})"));
+        if !stderr.is_empty() {
+            reason.push_str("\n");
+            reason.push_str(&stderr);
+        }
+        if reason.to_lowercase().contains("trust") && !p.trust_temporary_workspace {
+            reason.insert_str(
+                0,
+                "In Dev space, review the setting for a temporary CLI workspace.\n",
+            );
+        }
+        return Err(reason);
     }
     Ok(events)
 }
@@ -788,6 +816,24 @@ agent!(run_gemini, "gemini");
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn cli_model_lists_ignore_headings_and_descriptions() {
+        assert_eq!(
+            parse_models(
+                "Available models\nauto - Auto (default)\ngpt-5.3-codex - Codex",
+                false
+            ),
+            ["auto", "gpt-5.3-codex"]
+        );
+        assert_eq!(
+            parse_models(
+                "Available Gemini Models:\nauto (Auto)\n  Description: gemini-x\ngemini-x (Gemini)",
+                true
+            ),
+            ["auto", "gemini-x"]
+        );
+    }
 
     #[test]
     fn streaming_formats() {

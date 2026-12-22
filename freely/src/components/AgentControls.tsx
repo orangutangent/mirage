@@ -15,6 +15,8 @@ export function AgentControls({ compact = false }: { compact?: boolean }) {
   const model = variables.MODEL || variables.model || "default";
   const [models, setModels] = useState<string[]>([]);
   const [error, setError] = useState("");
+  const scratchKey = "mirage.scratch." + (agent === "gemini-sdk" ? "gemini" : agent);
+  const [trusted, setTrusted] = useState(false);
   const [testing, setTesting] = useState(false);
   const [result, setResult] = useState("");
   const [prompts, setPrompts] = useState<SystemPrompt[]>([]);
@@ -36,6 +38,7 @@ export function AgentControls({ compact = false }: { compact?: boolean }) {
   }
 
   useEffect(() => {
+    setTrusted(localStorage.getItem(scratchKey) === "true");
     setModels([]);
     setResult("");
     void load();
@@ -99,6 +102,17 @@ export function AgentControls({ compact = false }: { compact?: boolean }) {
       {compact && error && <span className="text-destructive" title={error}>!</span>}
       {!compact && agent && <>
         <p className="text-xs text-muted-foreground">Uses your existing CLI login. Manage editable presets in System prompts.</p>
+        {(agent === "gemini-sdk" || agent === "cursor-agent") && (
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-1" checked={trusted} onChange={e => {
+              localStorage.setItem(scratchKey, String(e.target.checked));
+              setTrusted(e.target.checked);
+            }} />
+            <span>Trust a temporary workspace for {names[agent]}.
+              <small className="block text-muted-foreground">Mirage creates a fresh folder for each request with only your attachments and removes it afterwards.</small>
+            </span>
+          </label>
+        )}
         {key && <input className="w-full border rounded-md p-2 text-sm" aria-label={key} type="password"
           placeholder={key + " (optional, stored locally)"} value={variables[key] ?? ""} onChange={e => change(key,e.target.value)} />}
         <div className="flex gap-3 text-sm">

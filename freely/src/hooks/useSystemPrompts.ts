@@ -139,20 +139,13 @@ export const useSystemPrompts = () => {
       const selectedPrompt = prompts.find((p) => p.id === selectedPromptId);
       if (selectedPrompt) {
         setSystemPrompt(selectedPrompt.prompt);
+        safeLocalStorage.setItem(STORAGE_KEYS.SYSTEM_PROMPT, selectedPrompt.prompt);
       } else {
         // Selected prompt was deleted, reset to default
         setSelectedPromptId(null);
         safeLocalStorage.removeItem(STORAGE_KEYS.SELECTED_SYSTEM_PROMPT_ID);
-        const currentPrompt = safeLocalStorage.getItem(
-          STORAGE_KEYS.SYSTEM_PROMPT
-        );
-        if (!currentPrompt) {
-          setSystemPrompt(DEFAULT_SYSTEM_PROMPT);
-          safeLocalStorage.setItem(
-            STORAGE_KEYS.SYSTEM_PROMPT,
-            DEFAULT_SYSTEM_PROMPT
-          );
-        }
+        setSystemPrompt(DEFAULT_SYSTEM_PROMPT);
+        safeLocalStorage.setItem(STORAGE_KEYS.SYSTEM_PROMPT, DEFAULT_SYSTEM_PROMPT);
       }
     }
   }, [prompts, selectedPromptId, setSystemPrompt]);

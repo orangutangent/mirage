@@ -315,10 +315,6 @@ export async function* fetchAIResponse(params: {
       }
     }
   } catch (error) {
-    throw new Error(
-      `${
-        error instanceof Error ? error.message : "Unknown error"
-      }`
-    );
+    throw error instanceof Error ? error : new Error(String(error));
   }
 }

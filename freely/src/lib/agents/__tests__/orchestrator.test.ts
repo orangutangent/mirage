@@ -5,6 +5,8 @@ import {
 } from '../orchestrator.js';
 import { createStorageAdapter } from '../storage-adapter.js';
 
+vi.mock('@tauri-apps/api/event', () => ({listen: async () => () => {}}));
+
 // Helper to drain an async generator into an array
 async function collectAll<T>(gen: AsyncIterable<T>): Promise<T[]> {
   const results: T[] = [];
@@ -104,10 +106,7 @@ describe('FreelyAgentOrchestrator.execute', () => {
       expect(chunks).toEqual([]);
     });
 
-    // TODO: These tests need a full Tauri event system mock (__TAURI_EVENT_PLUGIN_INTERNALS__)
-    // since Claude tool now uses event-based streaming via tauriListen rather than
-    // returning chunks directly from invoke.
-    it.skip('streams chunks when Tauri context is available', async () => {
+    it('streams chunks when Tauri context is available', async () => {
       const mockInvoke = vi.fn().mockResolvedValue([
         { type: 'partial', textChunk: 'Hello' },
         { type: 'partial', textChunk: ' world' },
@@ -125,7 +124,7 @@ describe('FreelyAgentOrchestrator.execute', () => {
       expect(chunks).toEqual(['Hello', ' world']);
     });
 
-    it.skip('propagates tool errors as thrown errors from the generator', async () => {
+    it('propagates tool errors as thrown errors from the generator', async () => {
       // Tool catches invoke errors and returns result.error — orchestrator wraps it
       const mockInvoke = vi.fn().mockRejectedValue(new Error('Tauri error'));
       let callbackId = 0;
@@ -179,8 +178,7 @@ describe('FreelyAgentOrchestrator.execute', () => {
       expect(chunks).toEqual([]);
     });
 
-    // TODO: Needs full Tauri event system mock (see claude-code skip note above)
-    it.skip('streams chunks when Tauri context is available', async () => {
+    it('streams chunks when Tauri context is available', async () => {
       const mockInvoke = vi.fn().mockResolvedValue([
         { type: 'partial', textChunk: 'Gemini ' },
         { type: 'partial', textChunk: 'response' },
@@ -245,7 +243,7 @@ describe('CLI attachments and resume', () => {
     delete (window as any).__TAURI_INTERNALS__;
     localStorage.clear();
   });
-  it.each(['codex', 'gemini-sdk', 'cursor-agent'] as const)('forwards two images and model to %s without keys', async toolType => {
+  it.each(['claude-code', 'codex', 'gemini-sdk', 'cursor-agent'] as const)('forwards two images and model to %s without keys', async toolType => {
     const invoke = vi.fn().mockResolvedValue([{type:'partial', textChunk:'ok'}]);
     (window as any).__TAURI_INTERNALS__ = {invoke};
     const orchestrator = new FreelyAgentOrchestrator();
