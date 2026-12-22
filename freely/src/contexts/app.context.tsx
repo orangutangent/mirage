@@ -7,7 +7,6 @@ import {
 } from "@/config";
 import { freelyAgentOrchestrator } from "@/lib/agents";
 import { getPlatform, safeLocalStorage, trackAppStart } from "@/lib";
-import { getShortcutsConfig } from "@/lib/storage";
 import {
   getCustomizableState,
   setCustomizableState,
@@ -22,7 +21,6 @@ import {
 import { IContextType, ScreenshotConfig, TYPE_PROVIDER } from "@/types";
 import curl2Json from "@bany/curl-to-json";
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { enable, disable } from "@tauri-apps/plugin-autostart";
 import {
@@ -143,19 +141,6 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     setSupportsImagesState(value);
     safeLocalStorage.setItem(STORAGE_KEYS.SUPPORTS_IMAGES, String(value));
   };
-
-  useEffect(() => {
-    const syncShortcuts = async () => {
-      try {
-        const config = getShortcutsConfig();
-        await invoke("update_shortcuts", { config });
-      } catch (error) {
-        console.error("Failed to synchronize shortcuts:", error);
-      }
-    };
-
-    syncShortcuts();
-  }, []);
 
   // Function to load AI, STT, system prompt and screenshot config data from storage
   const loadData = () => {
@@ -437,35 +422,6 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     };
 
     initializeAutostart();
-  }, []);
-
-  // Listen for app icon hide/show events when window is toggled
-  useEffect(() => {
-    const handleAppIconVisibility = async (isVisible: boolean) => {
-      try {
-        await invoke("set_app_icon_visibility", { visible: isVisible });
-      } catch (error) {
-        console.error("Failed to set app icon visibility:", error);
-      }
-    };
-
-    const unlistenHide = listen("handle-app-icon-on-hide", async () => {
-      const currentState = getCustomizableState();
-      // Only hide app icon if user has set it to hide mode
-      if (!currentState.appIcon.isVisible) {
-        await handleAppIconVisibility(false);
-      }
-    });
-
-    const unlistenShow = listen("handle-app-icon-on-show", async () => {
-      // Always show app icon when window is shown, regardless of user setting
-      await handleAppIconVisibility(true);
-    });
-
-    return () => {
-      unlistenHide.then((fn) => fn());
-      unlistenShow.then((fn) => fn());
-    };
   }, []);
 
   // Listen to storage events for real-time sync (e.g., multi-tab)

@@ -54,7 +54,7 @@ export const ShortcutRecorder = ({
         arrowright: "right",
         " ": "space",
         escape: "esc",
-        enter: "return",
+        enter: "enter",
         backspace: "backspace",
         delete: "delete",
         tab: "tab",

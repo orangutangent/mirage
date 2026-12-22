@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { Loader2, XIcon } from "lucide-react";
 import {
   Popover,
@@ -5,7 +6,6 @@ import {
   PopoverTrigger,
   Button,
   ScrollArea,
-  Input as InputComponent,
   Markdown,
   Switch,
   CopyButton,
@@ -36,7 +36,7 @@ export const Input = ({
   setKeepEngaged,
 }: UseCompletionReturn & { isHidden: boolean }) => {
   return (
-    <div className="relative flex-1">
+    <div className="relative min-w-0 flex-1">
       <Popover
         open={isPopoverOpen}
         onOpenChange={(open) => {
@@ -47,15 +47,15 @@ export const Input = ({
       >
         <PopoverTrigger asChild className="!border-none !bg-transparent">
           <div className="relative select-none">
-            <InputComponent
+            <textarea rows={1} onPointerDown={() => void invoke("overlay_focus", {editing:true, hide:false})}
               ref={inputRef}
               placeholder="Ask me anything..."
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              onKeyPress={handleKeyPress}
+              onKeyDown={handleKeyPress}
               onPaste={handlePaste}
               disabled={isLoading || isHidden}
-              className={`${
+              className={`w-full h-9 resize-none rounded-md border px-2 py-2 text-sm leading-5 outline-none focus:border-primary ${
                 currentConversationId && conversationHistory.length > 0
                   ? "pr-14"
                   : "pr-2"
@@ -88,6 +88,8 @@ export const Input = ({
 
         {/* Response Panel */}
         <PopoverContent
+          onOpenAutoFocus={e => e.preventDefault()}
+          onCloseAutoFocus={e => e.preventDefault()}
           align="end"
           side="bottom"
           className="w-screen p-0 border shadow-lg overflow-hidden"
@@ -117,10 +119,7 @@ export const Input = ({
                   checked={keepEngaged}
                   onCheckedChange={(checked) => {
                     setKeepEngaged(checked);
-                    // Focus input after toggle
-                    setTimeout(() => {
-                      inputRef?.current?.focus();
-                    }, 100);
+
                   }}
                 />
               </div>
@@ -172,7 +171,7 @@ export const Input = ({
               {keepEngaged && conversationHistory.length > 1 && (
                 <div className="space-y-3 pt-3">
                   {conversationHistory
-                    .sort((a, b) => b?.timestamp - a?.timestamp)
+                    .slice().sort((a, b) => b?.timestamp - a?.timestamp)
                     .map((message, index) => {
                       if (!isLoading && index === 0) {
                         return null;

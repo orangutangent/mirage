@@ -100,6 +100,13 @@ pub fn run() {
             shortcuts::set_app_icon_visibility,
             shortcuts::set_always_on_top,
             shortcuts::exit_app,
+            shortcuts::overlay_focus,
+            #[cfg(target_os = "macos")]
+            shortcuts::draft_clipboard,
+            #[cfg(target_os = "macos")]
+            shortcuts::copy_code,
+            #[cfg(target_os = "macos")]
+            capture::select_region,
             speaker::start_system_audio_capture,
             speaker::stop_system_audio_capture,
             speaker::manual_stop_continuous,
@@ -136,7 +143,23 @@ pub fn run() {
             // Setup main window positioning
             window::setup_main_window(app).expect("Failed to setup main window");
             #[cfg(target_os = "macos")]
-            init(app.app_handle());
+            {
+                init(app.app_handle());
+                let icon = image::load_from_memory(include_bytes!("../icons/menu/44x44.png"))?
+                    .into_rgba8();
+                tauri::tray::TrayIconBuilder::new()
+                    .icon(tauri::image::Image::new_owned(icon.into_raw(), 44, 44))
+                    .icon_as_template(true)
+                    .tooltip("Mirage")
+                    .on_tray_icon_event(|tray, event| {
+                        if matches!(event, tauri::tray::TrayIconEvent::Click {
+                            button_state: tauri::tray::MouseButtonState::Up, ..
+                        }) {
+                            shortcuts::handle_shortcut_action(tray.app_handle(), "toggle_dashboard");
+                        }
+                    })
+                    .build(app)?;
+            }
             let app_handle = app.handle();
             if app_handle.get_webview_window("dashboard").is_none() {
                 if let Err(e) = window::create_dashboard_window(app_handle) {
@@ -308,6 +331,9 @@ fn init(app_handle: &AppHandle) {
     #[allow(non_upper_case_globals)]
     const NSFloatWindowLevel: i32 = 4;
     panel.set_level(NSFloatWindowLevel);
+    panel.set_floating_panel(true);
+    panel.set_hides_on_deactivate(false);
+    panel.set_becomes_key_only_if_needed(true);
 
     #[allow(non_upper_case_globals)]
     const NSWindowStyleMaskNonActivatingPanel: i32 = 1 << 7;

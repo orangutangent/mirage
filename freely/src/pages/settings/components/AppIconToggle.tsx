@@ -15,28 +15,21 @@ export const AppIconToggle = ({ className }: AppIconToggleProps) => {
   return (
     <div id="app-icon" className={`space-y-2 ${className}`}>
       <Header
-        title="App Icon Stealth Mode"
-        description="Control dock/taskbar icon visibility when window is hidden for maximum discretion"
+        title="Dock icon"
+        description="Applies while Mirage is open."
         isMainTitle
       />
       <div className="flex items-center justify-between">
         <div className="flex items-center space-x-3">
           <div>
             <Label className="text-sm font-medium">
-              {!customizable.appIcon.isVisible
-                ? "Show Icon in Dock/Taskbar"
-                : "Hide Icon from Dock/Taskbar"}
+              Hide Dock icon
             </Label>
-            <p className="text-xs text-muted-foreground mt-1">
-              {`Toggle to make App Icon ${
-                !customizable.appIcon.isVisible ? "Visible" : "Hidden"
-              }`}
-            </p>
           </div>
         </div>
         <Switch
-          checked={customizable.appIcon.isVisible}
-          onCheckedChange={handleSwitchChange}
+          checked={!customizable.appIcon.isVisible}
+          onCheckedChange={hidden => handleSwitchChange(!hidden)}
           aria-label="Toggle app icon visibility"
         />
       </div>

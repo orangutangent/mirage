@@ -1,3 +1,4 @@
+import { shouldSend } from "@/lib/overlay";
 import { useState, useCallback, useRef, useEffect } from "react";
 import { useApp } from "@/contexts";
 import { MAX_FILES } from "@/config";
@@ -235,6 +236,7 @@ export const useChatCompletion = (
             history: messageHistory,
             userMessage: input,
             imagesBase64,
+            conversationId,
             signal,
           })) {
             // Only update if this is still the current request
@@ -492,7 +494,7 @@ export const useChatCompletion = (
   };
 
   const handleKeyPress = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (!e.nativeEvent.isComposing && shouldSend(e)) {
       e.preventDefault();
       if (!state.isLoading && state.input.trim()) {
         submit();

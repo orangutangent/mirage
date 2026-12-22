@@ -389,3 +389,29 @@ pub async fn capture_to_base64(window: tauri::WebviewWindow) -> Result<String, S
     .await
     .map_err(|e| format!("Task panicked: {}", e))?
 }
+
+/// Let macOS handle the interactive crosshair and Escape, without focusing a webview.
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub async fn select_region() -> Result<Option<String>, String> {
+    let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let file = dir.path().join("region.png");
+    let output = tokio::process::Command::new("/usr/sbin/screencapture")
+        .args(["-i", "-s", "-t", "png"])
+        .arg(&file)
+        .output()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !file.exists() {
+        let message = String::from_utf8_lossy(&output.stderr);
+        return if message.trim().is_empty() {
+            Ok(None)
+        } else {
+            Err(message.into_owned())
+        };
+    }
+    let bytes = std::fs::read(file).map_err(|e| e.to_string())?;
+    Ok(Some(
+        base64::engine::general_purpose::STANDARD.encode(bytes),
+    ))
+}

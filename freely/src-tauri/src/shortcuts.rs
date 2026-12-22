@@ -154,7 +154,7 @@ pub fn stop_all_move_windows<R: Runtime>(app: &AppHandle<R>) {
 
 /// Handle app toggle (hide/show) with input focus and app icon management
 fn handle_toggle_window<R: Runtime>(app: &AppHandle<R>) {
-    // Get the main window
+    #[cfg(not(target_os = "macos"))]
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
@@ -183,41 +183,96 @@ fn handle_toggle_window<R: Runtime>(app: &AppHandle<R>) {
         return;
     }
 
-    #[cfg(not(target_os = "windows"))]
-    match window.is_visible() {
-        Ok(true) => {
-            #[cfg(target_os = "macos")]
-            {
-                let panel = app.get_webview_window("main").unwrap();
-                let _ = panel.hide();
+    #[cfg(target_os = "macos")]
+    {
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            if let Ok(panel) = handle.get_webview_panel("main") {
+                if panel.is_visible() {
+                    panel.order_out(None);
+                } else {
+                    panel.order_front_regardless();
+                }
             }
-            // Window is visible, hide it and handle app icon based on user settings
-            if let Err(e) = window.hide() {
-                eprintln!("Failed to hide window: {}", e);
-            }
-        }
-        Ok(false) => {
-            // Window is hidden, show it and handle app icon based on user settings
-            if let Err(e) = window.show() {
-                eprintln!("Failed to show window: {}", e);
-            }
+        });
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    if window.is_visible().unwrap_or(false) {
+        let _ = window.hide();
+    } else {
+        let _ = window.show();
+    }
+}
 
-            if let Err(e) = window.set_focus() {
-                eprintln!("Failed to focus window: {}", e);
-            }
-
-            #[cfg(target_os = "macos")]
-            {
-                let panel = app.get_webview_panel("main").unwrap();
-                panel.show();
-            }
-            // Emit event to focus text input
-            window.emit("focus-text-input", json!({})).unwrap();
+#[tauri::command]
+pub fn overlay_focus(
+    window: tauri::WebviewWindow,
+    editing: bool,
+    hide: bool,
+) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("Only the main panel can change focus".into());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let panel = window
+            .get_webview_panel("main")
+            .map_err(|e| format!("{e:?}"))?;
+        if editing {
+            panel.make_key_window();
+        } else {
+            panel.resign_key_window();
         }
-        Err(e) => {
-            eprintln!("Failed to check window visibility: {}", e);
+        if hide {
+            panel.order_out(None);
         }
     }
+    #[cfg(not(target_os = "macos"))]
+    if hide {
+        window.hide().map_err(|e| e.to_string())?;
+    } else if editing {
+        window.set_focus().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub async fn draft_clipboard(window: tauri::WebviewWindow) -> Result<String, String> {
+    if window.label() != "main" {
+        return Err("Only the main panel can paste".into());
+    }
+    let out = tokio::process::Command::new("/usr/bin/pbpaste")
+        .env("LC_CTYPE", "UTF-8")
+        .output()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        return Err("Could not read the clipboard".into());
+    }
+    String::from_utf8(out.stdout).map_err(|e| e.to_string())
+}
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub async fn copy_code(text: String) -> Result<(), String> {
+    use tokio::io::AsyncWriteExt;
+    let mut child = tokio::process::Command::new("/usr/bin/pbcopy")
+        .env("LC_CTYPE", "UTF-8")
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(text.as_bytes())
+        .await
+        .map_err(|e| e.to_string())?;
+    if !child.wait().await.map_err(|e| e.to_string())?.success() {
+        return Err("Could not copy code".into());
+    }
+    Ok(())
 }
 
 /// Handle audio shortcut
@@ -550,15 +605,22 @@ fn handle_toggle_dashboard<R: Runtime>(app: &AppHandle<R>) {
 
 /// Handle focus input shortcut
 fn handle_focus_input<R: Runtime>(app: &AppHandle<R>) {
-    if let Some(window) = app.get_webview_window("main") {
-        // Ensure window is visible
-        if let Ok(false) = window.is_visible() {
-            let _ = window.show();
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if let Some(window) = handle.get_webview_window("main") {
+            #[cfg(target_os = "macos")]
+            if let Ok(panel) = handle.get_webview_panel("main") {
+                panel.order_front_regardless();
+                panel.make_key_window();
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+            let _ = window.emit("focus-text-input", json!({}));
         }
-
-        let _ = window.set_focus();
-        let _ = window.emit("focus-text-input", json!({}));
-    }
+    });
 }
 
 fn handle_move_window<R: Runtime>(app: &AppHandle<R>, direction: &str) {

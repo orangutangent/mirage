@@ -6,11 +6,14 @@ import {
 } from "./components";
 import { PageLayout } from "@/layouts";
 
+import { OverlaySettings } from "./OverlaySettings";
+
 const Settings = () => {
   return (
     <PageLayout title="Settings" description="Manage your settings">
       {/* Theme */}
       <Theme />
+      <OverlaySettings />
 
       {/* Autostart Toggle */}
       <AutostartToggle />

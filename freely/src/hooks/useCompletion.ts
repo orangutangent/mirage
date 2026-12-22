@@ -1,3 +1,5 @@
+import { lastCode, preferences, shouldSend, shotPrompt } from "@/lib/overlay";
+import { AGENT_PROVIDER_IDS } from "@/lib/agents";
 import { useState, useCallback, useRef, useEffect } from "react";
 import { useWindowResize } from "./useWindow";
 import { useGlobalShortcuts } from "@/hooks";
@@ -54,6 +56,7 @@ interface CompletionState {
 export const useCompletion = () => {
   const {
     selectedAIProvider,
+    onSetSelectedAIProvider,
     allAiProviders,
     systemPrompt,
     screenshotConfiguration,
@@ -76,7 +79,7 @@ export const useCompletion = () => {
   const [isFilesPopoverOpen, setIsFilesPopoverOpen] = useState(false);
   const [isScreenshotLoading, setIsScreenshotLoading] = useState(false);
   const [keepEngaged, setKeepEngaged] = useState(false);
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const isProcessingScreenshotRef = useRef(false);
   const screenshotConfigRef = useRef(screenshotConfiguration);
   const hasCheckedPermissionRef = useRef(false);
@@ -132,15 +135,16 @@ export const useCompletion = () => {
     setState((prev) => ({ ...prev, attachedFiles: [] }));
   }, []);
 
+  const pendingId = useRef(generateConversationId("chat"));
   const submit = useCallback(
-    async (speechText?: string) => {
+    async (speechText?: string, shot?: AttachedFile) => {
       const input = speechText || state.input;
 
       if (!input.trim()) {
         return;
       }
 
-      if (speechText) {
+      if (speechText && !shot) {
         setState((prev) => ({
           ...prev,
           input: speechText,
@@ -168,8 +172,9 @@ export const useCompletion = () => {
 
         // Handle image attachments
         const imagesBase64: string[] = [];
-        if (state.attachedFiles.length > 0) {
-          state.attachedFiles.forEach((file) => {
+        const files = shot ? [shot] : state.attachedFiles;
+        if (files.length > 0) {
+          files.forEach((file) => {
             if (file.type.startsWith("image/")) {
               imagesBase64.push(file.base64);
             }
@@ -211,12 +216,12 @@ export const useCompletion = () => {
           for await (const chunk of fetchAIResponse({
             provider,
             selectedProvider: selectedAIProvider,
-            systemPrompt: systemPrompt || undefined,
+            systemPrompt: shot ? shotPrompt(systemPrompt) : systemPrompt,
             history: messageHistory,
             userMessage: input,
             imagesBase64,
             signal,
-            conversationId: state.currentConversationId || undefined,
+            conversationId: state.currentConversationId || pendingId.current,
           })) {
             // Only update if this is still the current request
             if (currentRequestIdRef.current !== requestId) {
@@ -253,18 +258,14 @@ export const useCompletion = () => {
 
         setState((prev) => ({ ...prev, isLoading: false }));
 
-        // Focus input after AI response is complete
-        setTimeout(() => {
-          inputRef.current?.focus();
-        }, 100);
-
         // Save the conversation after successful completion
         if (fullResponse) {
           await saveCurrentConversation(
             input,
             fullResponse,
-            state.attachedFiles
+            files
           );
+          if (shot || signal.aborted) return;
           // Clear input and attached files after saving
           setState((prev) => ({
             ...prev,
@@ -285,6 +286,7 @@ export const useCompletion = () => {
     },
     [
       state.input,
+      state.currentConversationId,
       state.attachedFiles,
       selectedAIProvider,
       allAiProviders,
@@ -346,6 +348,8 @@ export const useCompletion = () => {
   }, []);
 
   const startNewConversation = useCallback(() => {
+    cancel();
+    pendingId.current = generateConversationId("chat");
     setState((prev) => ({
       ...prev,
       currentConversationId: null,
@@ -356,7 +360,7 @@ export const useCompletion = () => {
       isLoading: false,
       attachedFiles: [],
     }));
-  }, []);
+  }, [cancel]);
 
   const saveCurrentConversation = useCallback(
     async (
@@ -371,7 +375,7 @@ export const useCompletion = () => {
       }
 
       const conversationId =
-        state.currentConversationId || generateConversationId("chat");
+        state.currentConversationId || pendingId.current;
       const timestamp = Date.now();
 
       const userMsg: ChatMessage = {
@@ -549,163 +553,12 @@ export const useCompletion = () => {
         return;
       }
 
-      try {
-        if (prompt) {
-          // Auto mode: Submit directly to AI with screenshot
-          const attachedFile: AttachedFile = {
-            id: Date.now().toString(),
-            name: `screenshot_${Date.now()}.png`,
-            type: "image/png",
-            base64: base64,
-            size: base64.length,
-          };
-
-          // Generate unique request ID
-          const requestId = generateRequestId();
-          currentRequestIdRef.current = requestId;
-
-          // Cancel any existing request
-          if (abortControllerRef.current) {
-            abortControllerRef.current.abort();
-          }
-
-          abortControllerRef.current = new AbortController();
-          const signal = abortControllerRef.current.signal;
-
-          try {
-            // Prepare message history for the AI
-            const messageHistory = state.conversationHistory.map((msg) => ({
-              role: msg.role,
-              content: msg.content,
-            }));
-
-            let fullResponse = "";
-
-            // Check if AI provider is configured
-            if (!selectedAIProvider.provider) {
-              setState((prev) => ({
-                ...prev,
-                error: "Please select an AI provider in settings",
-              }));
-              return;
-            }
-
-            const provider = allAiProviders.find(
-              (p) => p.id === selectedAIProvider.provider
-            );
-            if (!provider) {
-              setState((prev) => ({
-                ...prev,
-                error: "Invalid provider selected",
-              }));
-              return;
-            }
-
-            // Clear previous response and set loading state
-            setState((prev) => ({
-              ...prev,
-              input: prompt,
-              isLoading: true,
-              error: null,
-              response: "",
-            }));
-
-            // Use the fetchAIResponse function with image and signal
-            for await (const chunk of fetchAIResponse({
-              provider,
-              selectedProvider: selectedAIProvider,
-              systemPrompt: systemPrompt || undefined,
-              history: messageHistory,
-              userMessage: prompt,
-              imagesBase64: [base64],
-              signal,
-              conversationId: state.currentConversationId || undefined,
-            })) {
-              // Only update if this is still the current request
-              if (currentRequestIdRef.current !== requestId || signal.aborted) {
-                return; // Request was superseded or cancelled
-              }
-
-              fullResponse += chunk;
-              setState((prev) => ({
-                ...prev,
-                response: prev.response + chunk,
-              }));
-            }
-
-            // Only proceed if this is still the current request
-            if (currentRequestIdRef.current !== requestId || signal.aborted) {
-              return;
-            }
-
-            setState((prev) => ({ ...prev, isLoading: false }));
-
-            // Focus input after screenshot AI response is complete
-            setTimeout(() => {
-              inputRef.current?.focus();
-            }, 100);
-
-            // Save the conversation after successful completion
-            if (fullResponse) {
-              await saveCurrentConversation(prompt, fullResponse, [
-                attachedFile,
-              ]);
-              // Clear input after saving
-              setState((prev) => ({
-                ...prev,
-                input: "",
-              }));
-            }
-          } catch (e: any) {
-            // Only show error if this is still the current request and not aborted
-            if (currentRequestIdRef.current === requestId && !signal.aborted) {
-              setState((prev) => ({
-                ...prev,
-                error: e.message || "An error occurred",
-              }));
-            }
-          } finally {
-            // Only update loading state if this is still the current request
-            if (currentRequestIdRef.current === requestId && !signal.aborted) {
-              setState((prev) => ({ ...prev, isLoading: false }));
-            }
-          }
-        } else {
-          // Manual mode: Add to attached files
-          const attachedFile: AttachedFile = {
-            id: Date.now().toString(),
-            name: `screenshot_${Date.now()}.png`,
-            type: "image/png",
-            base64: base64,
-            size: base64.length,
-          };
-
-          setState((prev) => ({
-            ...prev,
-            attachedFiles: [...prev.attachedFiles, attachedFile],
-          }));
-        }
-      } catch (error) {
-        console.error("Failed to process screenshot:", error);
-        setState((prev) => ({
-          ...prev,
-          error:
-            error instanceof Error
-              ? error.message
-              : "An error occurred processing screenshot",
-          isLoading: false,
-        }));
-      }
-    },
-    [
-      state.attachedFiles.length,
-      state.conversationHistory,
-      selectedAIProvider,
-      allAiProviders,
-      systemPrompt,
-      saveCurrentConversation,
-      inputRef,
-    ]
+      const file: AttachedFile = {
+        id: crypto.randomUUID(), name: "screenshot.png", type: "image/png", base64, size: base64.length,
+      };
+      if (prompt) await submit(prompt, file);
+      else setState(prev => ({...prev, attachedFiles: [...prev.attachedFiles, file]}));
+    }, [state.attachedFiles.length, submit]
   );
 
   const onRemoveAllFiles = () => {
@@ -714,10 +567,14 @@ export const useCompletion = () => {
   };
 
   const handleKeyPress = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (!e.nativeEvent.isComposing && shouldSend(e)) {
       e.preventDefault();
       if (!state.isLoading && state.input.trim()) {
-        submit();
+        void submit();
+        if (localStorage.getItem(preferences.restore) !== "false") {
+          inputRef.current?.blur();
+          void invoke("overlay_focus", {editing:false, hide:false});
+        }
       }
     }
   };
@@ -833,10 +690,6 @@ export const useCompletion = () => {
       if ((e.metaKey || e.ctrlKey) && e.key === "k") {
         e.preventDefault();
         setKeepEngaged((prev) => !prev);
-        // Focus the input after toggle (with delay to ensure DOM is ready)
-        setTimeout(() => {
-          inputRef.current?.focus();
-        }, 100);
       }
     };
 
@@ -844,10 +697,12 @@ export const useCompletion = () => {
     return () => window.removeEventListener("keydown", handleToggleShortcut);
   }, [isPopoverOpen]);
 
-  const captureScreenshot = useCallback(async () => {
+  const capture = useCallback(async (mode?: "auto" | "manual" | "area") => {
     if (!handleScreenshotSubmit) return;
 
-    const config = screenshotConfigRef.current;
+    if (screenshotInitiatedByThisContext.current || state.isLoading) return;
+    const saved = screenshotConfigRef.current;
+    const config = mode ? {...saved, enabled: mode !== "area", mode: mode === "area" ? saved.mode : mode} : saved;
     screenshotInitiatedByThisContext.current = true;
     setIsScreenshotLoading(true);
 
@@ -885,12 +740,17 @@ export const useCompletion = () => {
         hasCheckedPermissionRef.current = true;
       }
 
-      if (config.enabled) {
+      if (!config.enabled && platform.includes("mac")) {
+        const image = await invoke<string | null>("select_region");
+        screenshotInitiatedByThisContext.current = false;
+        setIsScreenshotLoading(false);
+        if (image) await handleScreenshotSubmit(image, config.mode === "auto" ? config.autoPrompt || "Analyze the screenshot" : undefined);
+      } else if (config.enabled) {
         const base64 = await invoke("capture_to_base64");
 
         if (config.mode === "auto") {
           // Auto mode: Submit directly to AI with the configured prompt
-          await handleScreenshotSubmit(base64 as string, config.autoPrompt);
+          await handleScreenshotSubmit(base64 as string, config.autoPrompt || "Analyze the screenshot");
         } else if (config.mode === "manual") {
           // Manual mode: Add to attached files without prompt
           await handleScreenshotSubmit(base64 as string);
@@ -904,16 +764,17 @@ export const useCompletion = () => {
     } catch (error) {
       setState((prev) => ({
         ...prev,
-        error: "Failed to capture screenshot. Please try again.",
+        error: String(error),
       }));
       isProcessingScreenshotRef.current = false;
       screenshotInitiatedByThisContext.current = false;
     } finally {
-      if (config.enabled) {
+      if (config.enabled || !screenshotInitiatedByThisContext.current) {
         setIsScreenshotLoading(false);
       }
     }
-  }, [handleScreenshotSubmit]);
+  }, [handleScreenshotSubmit, state.isLoading]);
+  const captureScreenshot = useCallback(() => capture(), [capture]);
 
   useEffect(() => {
     let unlisten: any;
@@ -935,7 +796,7 @@ export const useCompletion = () => {
         try {
           if (config.mode === "auto") {
             // Auto mode: Submit directly to AI with the configured prompt
-            await handleScreenshotSubmit(base64 as string, config.autoPrompt);
+            await handleScreenshotSubmit(base64 as string, config.autoPrompt || "Analyze the screenshot");
           } else if (config.mode === "manual") {
             // Manual mode: Add to attached files without prompt
             await handleScreenshotSubmit(base64 as string);
@@ -989,11 +850,57 @@ export const useCompletion = () => {
     };
   }, []);
 
+  useEffect(() => {
+    const mac = navigator.platform.toLowerCase().includes("mac");
+    const scroll = (direction: number) => scrollAreaRef.current?.querySelector("[data-radix-scroll-area-viewport]")?.scrollBy({top: direction * 250, behavior: "smooth"});
+    const actions: Record<string, () => unknown> = {
+      attach_screen: () => capture("manual"),
+      select_area: () => capture("area"),
+      scroll_up: () => scroll(-1),
+      scroll_down: () => scroll(1),
+      new_chat: startNewConversation,
+      cycle_agent: () => {
+        const index = AGENT_PROVIDER_IDS.findIndex(id => id === selectedAIProvider.provider);
+        onSetSelectedAIProvider({provider:AGENT_PROVIDER_IDS[(index + 1) % AGENT_PROVIDER_IDS.length], variables:{}});
+      },
+      send_draft: async () => {
+        if (state.isLoading) return;
+        if (state.input.trim()) return submit();
+        const text = mac ? await invoke<string>("draft_clipboard") : await navigator.clipboard.readText();
+        if (text.trim()) await submit(text);
+      },
+      copy_code: async () => {
+        const text = lastCode(state.response);
+        if (text) await (mac ? invoke("copy_code", {text}) : navigator.clipboard.writeText(text));
+      },
+    };
+    for (const [id, action] of Object.entries(actions)) {
+      globalShortcuts.registerCustomShortcutCallback(id, () => {
+        void Promise.resolve().then(action).catch(e => setState(prev => ({...prev, error:String(e)})));
+      });
+    }
+    const escape = (e:KeyboardEvent) => {
+      if (e.key !== "Escape" || e.isComposing) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (state.isLoading) cancel();
+      else {
+        inputRef.current?.blur();
+        void invoke("overlay_focus", {editing:false, hide:true});
+      }
+    };
+    window.addEventListener("keydown", escape, true);
+    return () => {
+      window.removeEventListener("keydown", escape, true);
+      Object.keys(actions).forEach(globalShortcuts.unregisterCustomShortcutCallback);
+    };
+  });
+
   // register callbacks for global shortcuts
   useEffect(() => {
     globalShortcuts.registerAudioCallback(toggleRecording);
     globalShortcuts.registerInputRef(inputRef.current);
-    globalShortcuts.registerScreenshotCallback(captureScreenshot);
+    globalShortcuts.registerScreenshotCallback(() => capture("auto"));
   }, [
     globalShortcuts.registerAudioCallback,
     globalShortcuts.registerInputRef,

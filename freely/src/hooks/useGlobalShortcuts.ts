@@ -13,18 +13,20 @@ let globalEventListeners: {
   registrationError?: UnlistenFn;
 } = {};
 
+let initializing = false;
+
 // Global debounce for screenshot events to prevent duplicates
 let lastScreenshotEventTime = 0;
 
 // Global callback refs
-let globalInputRef: HTMLInputElement | null = null;
+let globalInputRef: HTMLTextAreaElement | null = null;
 let globalAudioCallback: (() => void) | null = null;
 let globalScreenshotCallback: (() => void | Promise<void>) | null = null;
 let globalSystemAudioCallback: (() => void) | null = null;
 let globalCustomShortcutCallbacks: Map<string, () => void> = new Map();
 
 export const useGlobalShortcuts = () => {
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const audioCallbackRef = useRef<(() => void) | null>(null);
   const screenshotCallbackRef = useRef<(() => void) | null>(null);
   const systemAudioCallbackRef = useRef<(() => void) | null>(null);
@@ -67,7 +69,7 @@ export const useGlobalShortcuts = () => {
   }, []);
 
   // Register input element for auto-focus
-  const registerInputRef = useCallback((input: HTMLInputElement | null) => {
+  const registerInputRef = useCallback((input: HTMLTextAreaElement | null) => {
     inputRef.current = input;
     globalInputRef = input;
   }, []);
@@ -111,6 +113,8 @@ export const useGlobalShortcuts = () => {
   // Setup event listeners using global singleton
   useEffect(() => {
     const setupEventListeners = async () => {
+      if (initializing) return;
+      initializing = true;
       try {
         // Clean up any existing global listeners first
         if (globalEventListeners.focus) {
@@ -248,6 +252,7 @@ export const useGlobalShortcuts = () => {
         });
         globalEventListeners.registrationError = unlistenRegistrationError;
       } catch (error) {
+        initializing = false;
         console.error("Failed to setup event listeners:", error);
       }
     };
