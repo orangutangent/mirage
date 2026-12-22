@@ -1,3 +1,4 @@
+import { AgentControls } from "@/components/AgentControls";
 import { Card, Updater, DragButton, CustomCursor, Button } from "@/components";
 import {
   SystemAudio,
@@ -41,45 +42,48 @@ const App = () => {
           isHidden ? "hidden pointer-events-none" : ""
         }`}
       >
-        <Card className="w-full flex flex-row items-center gap-2 p-2">
-          <SystemAudio {...systemAudio} />
-          {systemAudio?.capturing ? (
-            <div className="flex flex-row items-center gap-2 justify-between w-full">
-              <div className="flex flex-1 items-center gap-2">
-                <AudioVisualizer isRecording={systemAudio?.capturing} />
+        <Card className="w-full flex flex-col gap-2 p-2">
+          <AgentControls compact />
+          <div className="flex items-center gap-2 w-full">
+            <SystemAudio {...systemAudio} />
+            {systemAudio?.capturing ? (
+              <div className="flex flex-row items-center gap-2 justify-between w-full">
+                <div className="flex flex-1 items-center gap-2">
+                  <AudioVisualizer isRecording={systemAudio?.capturing} />
+                </div>
+                <div className="flex !w-fit items-center gap-2">
+                  <StatusIndicator
+                    setupRequired={systemAudio.setupRequired}
+                    error={systemAudio.error}
+                    isProcessing={systemAudio.isProcessing}
+                    isAIProcessing={systemAudio.isAIProcessing}
+                    capturing={systemAudio.capturing}
+                  />
+                </div>
               </div>
-              <div className="flex !w-fit items-center gap-2">
-                <StatusIndicator
-                  setupRequired={systemAudio.setupRequired}
-                  error={systemAudio.error}
-                  isProcessing={systemAudio.isProcessing}
-                  isAIProcessing={systemAudio.isAIProcessing}
-                  capturing={systemAudio.capturing}
-                />
-              </div>
-            </div>
-          ) : null}
+            ) : null}
 
-          <div
-            className={`${
-              systemAudio?.capturing
-                ? "hidden w-full fade-out transition-all duration-300"
-                : "w-full flex flex-row gap-2 items-center"
-            }`}
-          >
-            <Completion isHidden={isHidden} />
-            <Button
-              size={"icon"}
-              className="cursor-pointer"
-              title="Open dashboard"
-              onClick={openDashboard}
+            <div
+              className={`${
+                systemAudio?.capturing
+                  ? "hidden w-full fade-out transition-all duration-300"
+                  : "w-full flex flex-row gap-2 items-center"
+              }`}
             >
-              <img src={logo} className="size-7" alt="Mirage" />
-            </Button>
-          </div>
+              <Completion isHidden={isHidden} />
+              <Button
+                size={"icon"}
+                className="cursor-pointer"
+                title="Open dashboard"
+                onClick={openDashboard}
+              >
+                <img src={logo} className="size-7" alt="Mirage" />
+              </Button>
+            </div>
 
-          <Updater />
-          <DragButton />
+            <Updater />
+            <DragButton />
+          </div>
         </Card>
         {customizable.cursor.type === "invisible" && platform !== "linux" ? (
           <CustomCursor />

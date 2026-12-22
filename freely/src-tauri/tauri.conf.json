@@ -15,7 +15,7 @@
       {
         "title": "Mirage - AI Assistant",
         "width": 600,
-        "height": 54,
+        "height": 100,
         "decorations": false,
         "transparent": true,
         "alwaysOnTop": false,

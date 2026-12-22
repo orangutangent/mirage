@@ -1,3 +1,4 @@
+import { type Effort, recordModelResult } from './preferences';
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import {
@@ -8,6 +9,7 @@ import { getProviderVariable, type LocalStorageSessionsRepository, type LocalSto
 
 export interface CliOptions {
   model?: string;
+  effort?: Effort;
   systemPrompt?: string;
   imagesBase64?: string[];
   signal?: AbortSignal;
@@ -81,9 +83,8 @@ export abstract class CliTool {
       const session = await this.sessions.findById(sessionId);
       const key = this.binary === 'codex' ? 'OPENAI_API_KEY' : this.binary === 'gemini' ? 'GOOGLE_API_KEY' : undefined;
       const payload = {
-        sessionId: requestId, prompt, taskId, permissionMode,
-        trustTemporaryWorkspace: (this.binary === 'cursor-agent' || this.binary === 'gemini') &&
-          localStorage.getItem('mirage.scratch.' + this.binary) === 'true',
+        sessionId: requestId, prompt, taskId, permissionMode, effort: options.effort,
+        trustTemporaryWorkspace: this.binary === 'gemini' && localStorage.getItem('mirage.workspace.gemini') === 'true',
         model: options.model ?? (this.binary === 'claude' ? override : undefined),
         systemPrompt: options.systemPrompt, imagesBase64: options.imagesBase64 ?? [],
         apiKey: key ? override || getProviderVariable(key) : undefined,
@@ -108,6 +109,7 @@ export abstract class CliTool {
     } catch (e) {
       result.error = e instanceof Error ? e.message : String(e);
     }
+    if (this.binary === 'codex' && !signal?.aborted) recordModelResult(options.model || 'default', result.error);
     return result;
   }
 

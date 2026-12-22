@@ -1,3 +1,4 @@
+import { CliAlert } from "@/components/AgentControls";
 import { invoke } from "@tauri-apps/api/core";
 import { Loader2, XIcon } from "lucide-react";
 import {
@@ -88,6 +89,12 @@ export const Input = ({
 
         {/* Response Panel */}
         <PopoverContent
+          onInteractOutside={e => {
+            if ((e.target as HTMLElement)?.closest?.(".cli-row, [data-mirage-dropdown]")) e.preventDefault();
+          }}
+          onEscapeKeyDown={e => {
+            if (document.querySelector("[data-mirage-dropdown]")) e.preventDefault();
+          }}
           onOpenAutoFocus={e => e.preventDefault()}
           onCloseAutoFocus={e => e.preventDefault()}
           align="end"
@@ -100,16 +107,14 @@ export const Input = ({
               <h3 className="font-semibold text-xs select-none">
                 {keepEngaged ? "Conversation Mode" : "AI Response"}
               </h3>
-              <div className="text-[10px] text-muted-foreground/70">
-                (Use arrow keys to scroll)
+              <div className="text-xs text-muted-foreground/70">
+                ↑ ↓ Scroll
               </div>
             </div>
             <div className="flex items-center gap-2 select-none">
               <div className="flex flex-row items-center gap-2 mr-2">
-                <p className="text-[10px]">{`Toggle ${
-                  keepEngaged ? "AI response" : "conversation mode"
-                }`}</p>
-                <span className="text-[10px] text-muted-foreground/60 bg-muted/30 px-1 py-0 rounded border border-input/50">
+                <p className="text-xs">{keepEngaged ? "AI response" : "Conversation mode"}</p>
+                <span className="text-xs text-muted-foreground/60 bg-muted/30 px-1 py-0 rounded border border-input/50">
                   {navigator.platform.toLowerCase().includes("mac")
                     ? "⌘"
                     : "Ctrl"}{" "}
@@ -152,12 +157,10 @@ export const Input = ({
             </div>
           </div>
 
-          <ScrollArea ref={scrollAreaRef} className="h-[calc(100vh-7rem)]">
+          <ScrollArea ref={scrollAreaRef} className="h-[calc(100vh-9.5rem)]">
             <div className="p-4">
               {error && (
-                <div className="mb-4 p-3 bg-destructive/10 border border-destructive/20 rounded text-sm text-destructive">
-                  <strong>Error:</strong> {error}
-                </div>
+                <CliAlert message={error} />
               )}
               {isLoading && (
                 <div className="flex items-center gap-2 my-4 text-muted-foreground animate-pulse select-none">

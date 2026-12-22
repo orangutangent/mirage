@@ -163,6 +163,7 @@ pub fn create_dashboard_window<R: Runtime>(
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .content_protected(true)
         .visible(false)
+        .focused(false)
         .traffic_light_position(LogicalPosition::new(14.0, 18.0));
 
     #[cfg(not(target_os = "macos"))]
@@ -220,4 +221,57 @@ pub fn show_dashboard_window<R: Runtime>(app: &AppHandle<R>) -> Result<(), Strin
             .map_err(|e| format!("Failed to focus new dashboard window: {}", e))?;
     }
     Ok(())
+}
+
+#[cfg(target_os = "macos")]
+#[allow(deprecated, unexpected_cfgs)]
+pub fn foreground_pid() -> Option<i32> {
+    use tauri_nspanel::{
+        cocoa::base::id,
+        objc::{class, msg_send, sel, sel_impl},
+    };
+    // Only the process identifier crosses the event loop boundary.
+    unsafe {
+        let workspace: id = msg_send![class!(NSWorkspace), sharedWorkspace];
+        let current: id = msg_send![workspace, frontmostApplication];
+        if current.is_null() {
+            return None;
+        }
+        let pid: i32 = msg_send![current, processIdentifier];
+        (pid > 0).then_some(pid)
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[allow(deprecated, unexpected_cfgs)]
+pub fn release_launch_focus(handle: AppHandle, previous: Option<i32>) {
+    use tauri_nspanel::{
+        cocoa::{
+            appkit::NSApp,
+            base::{id, BOOL},
+        },
+        objc::{class, msg_send, sel, sel_impl},
+    };
+    let Some(pid) = previous.filter(|pid| *pid != std::process::id() as i32) else {
+        return;
+    };
+    // Tao requests activation as the event loop starts. Check again on the
+    // main thread once AppKit has finished processing that request.
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(220)).await;
+        let _ = handle.run_on_main_thread(move || unsafe {
+            if foreground_pid() != Some(std::process::id() as i32) {
+                return;
+            }
+            let key: id = msg_send![NSApp(), keyWindow];
+            if !key.is_null() {
+                return;
+            }
+            let target: id =
+                msg_send![class!(NSRunningApplication),runningApplicationWithProcessIdentifier:pid];
+            if !target.is_null() {
+                let _: BOOL = msg_send![target,activateWithOptions:0usize];
+            }
+        });
+    });
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useTitles, useSystemAudio } from "@/hooks";
+import { useSystemAudio } from "@/hooks";
 import { listen } from "@tauri-apps/api/event";
 import { safeLocalStorage, migrateLocalStorageToSQLite } from "@/lib";
 import { getShortcutsConfig } from "@/lib/storage";
@@ -8,8 +8,6 @@ import { invoke } from "@tauri-apps/api/core";
 export const useApp = () => {
   const systemAudio = useSystemAudio();
   const [isHidden, setIsHidden] = useState(false);
-  // Initialize title management
-  useTitles();
 
   // Initialize shortcuts from localStorage on app startup
   useEffect(() => {

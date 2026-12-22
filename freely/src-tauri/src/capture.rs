@@ -1,5 +1,31 @@
 use base64::Engine;
-use image::codecs::png::PngEncoder;
+use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+
+pub(crate) fn compact_png(image: image::RgbaImage) -> Result<Vec<u8>, String> {
+    let (w, h) = image.dimensions();
+    let longest = w.max(h);
+    let scaled = if longest > 1440 {
+        let fit = |n: u32| ((n as u64 * 1440 + longest as u64 / 2) / longest as u64).max(1) as u32;
+        image::imageops::resize(
+            &image,
+            fit(w),
+            fit(h),
+            image::imageops::FilterType::Triangle,
+        )
+    } else {
+        image
+    };
+    let mut output = Vec::new();
+    PngEncoder::new_with_quality(&mut output, CompressionType::Fast, FilterType::Adaptive)
+        .write_image(
+            scaled.as_raw(),
+            scaled.width(),
+            scaled.height(),
+            ColorType::Rgba8.into(),
+        )
+        .map_err(|e| e.to_string())?;
+    Ok(output)
+}
 use image::{ColorType, GenericImageView, ImageEncoder};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -229,17 +255,7 @@ pub async fn capture_selected_area(
     let cropped = monitor_info.image.view(x, y, width, height).to_image();
 
     // Encode to PNG and base64
-    let mut png_buffer = Vec::new();
-    PngEncoder::new(&mut png_buffer)
-        .write_image(
-            cropped.as_raw(),
-            cropped.width(),
-            cropped.height(),
-            ColorType::Rgba8.into(),
-        )
-        .map_err(|e| format!("Failed to encode to PNG: {}", e))?;
-
-    let base64_str = base64::engine::general_purpose::STANDARD.encode(png_buffer);
+    let base64_str = base64::engine::general_purpose::STANDARD.encode(compact_png(cropped)?);
 
     captured_monitors.clear();
     drop(captured_monitors);
@@ -373,16 +389,7 @@ pub async fn capture_to_base64(window: tauri::WebviewWindow) -> Result<String, S
         let image = monitor
             .capture_image()
             .map_err(|e| format!("Failed to capture image: {}", e))?;
-        let mut png_buffer = Vec::new();
-        PngEncoder::new(&mut png_buffer)
-            .write_image(
-                image.as_raw(),
-                image.width(),
-                image.height(),
-                ColorType::Rgba8.into(),
-            )
-            .map_err(|e| format!("Failed to encode to PNG: {}", e))?;
-        let base64_str = base64::engine::general_purpose::STANDARD.encode(png_buffer);
+        let base64_str = base64::engine::general_purpose::STANDARD.encode(compact_png(image)?);
 
         Ok(base64_str)
     })
@@ -410,7 +417,7 @@ pub async fn select_region() -> Result<Option<String>, String> {
             Err(message.into_owned())
         };
     }
-    let bytes = std::fs::read(file).map_err(|e| e.to_string())?;
+    let bytes = compact_png(image::open(file).map_err(|e| e.to_string())?.into_rgba8())?;
     Ok(Some(
         base64::engine::general_purpose::STANDARD.encode(bytes),
     ))

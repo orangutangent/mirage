@@ -1,5 +1,8 @@
+mod cursor;
+pub mod runtime;
 use crate::claude_config;
 use base64::Engine;
+use runtime::resolve_binary;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -53,6 +56,8 @@ pub async fn cli_path() -> &'static std::ffi::OsString {
                 paths.extend([
                     home().join(".local/bin"),
                     home().join(".npm-global/bin"),
+                    home().join(".bun/bin"),
+                    home().join(".volta/bin"),
                     PathBuf::from("/opt/homebrew/bin"),
                     PathBuf::from("/usr/local/bin"),
                 ]);
@@ -76,9 +81,11 @@ pub async fn cli_path() -> &'static std::ffi::OsString {
                     )
                 });
                 // Finder often gets Homebrew's older CLI without interactive NVM setup.
-                if !paths.iter().any(|dir| dir.starts_with(home().join(".nvm"))) {
-                    paths.splice(0..0, versions);
-                }
+                paths.splice(0..0, versions);
+                paths.insert(
+                    0,
+                    PathBuf::from("/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin"),
+                );
             }
             paths.extend(std::env::split_paths(&inherited));
             let mut seen = std::collections::HashSet::new();
@@ -90,7 +97,7 @@ pub async fn cli_path() -> &'static std::ffi::OsString {
 
 async fn command(name: &str) -> Command {
     let mut cmd = Command::new(name);
-    cmd.env("PATH", cli_path().await)
+    cmd.env("PATH", runtime::child_path(name).await)
         .kill_on_drop(true)
         .stdin(Stdio::null())
         .env_remove("CLAUDECODE")
@@ -136,8 +143,8 @@ pub struct AgentPayload {
     #[serde(rename = "apiKey")]
     pub api_key: Option<String>,
     pub model: Option<String>,
-    /// Claude CLI session ID for `--resume` continuity.
-    /// When set, the CLI resumes the existing conversation instead of starting fresh.
+    #[serde(default)]
+    pub effort: Option<String>,
     #[serde(rename = "agentSessionId")]
     pub agent_session_id: Option<String>,
     /// Optional system prompt injected by the frontend for per-conversation context.
@@ -169,173 +176,6 @@ pub async fn check_tool_installed(tool: String) -> Result<ToolInstalledResult, S
     Ok(ToolInstalledResult { installed })
 }
 
-/// Check if a binary exists on $PATH using `which` (unix) or `where` (windows).
-async fn which_exists(binary: &str) -> bool {
-    #[cfg(target_os = "windows")]
-    let check_cmd = "where";
-    #[cfg(not(target_os = "windows"))]
-    let check_cmd = "which";
-
-    command(check_cmd)
-        .await
-        .arg(binary)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .await
-        .map(|s| s.success())
-        .unwrap_or(false)
-}
-
-// Claude authentication check
-// ============================================================================
-
-#[derive(Debug, Serialize)]
-pub struct AuthResult {
-    pub installed: bool,
-    pub authenticated: bool,
-    pub version: Option<String>,
-    pub error: Option<String>,
-}
-
-#[tauri::command]
-pub async fn check_claude_authenticated() -> Result<AuthResult, String> {
-    let binary = match resolve_binary("claude").await {
-        Ok(b) => b,
-        Err(_) => {
-            return Ok(AuthResult {
-                installed: false,
-                authenticated: false,
-                version: None,
-                error: None,
-            });
-        }
-    };
-
-    // Step 1: Get version to confirm installation works
-    let version_output = command(&binary)
-        .await
-        .arg("--version")
-        .env_remove("CLAUDECODE")
-        .env_remove("CLAUDE_CODE_ENTRYPOINT")
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output()
-        .await;
-
-    let version = match version_output {
-        Ok(out) if out.status.success() => {
-            let v = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            if v.is_empty() {
-                None
-            } else {
-                Some(v)
-            }
-        }
-        Ok(out) => {
-            let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
-            return Ok(AuthResult {
-                installed: true,
-                authenticated: false,
-                version: None,
-                error: if stderr.is_empty() {
-                    None
-                } else {
-                    Some(stderr)
-                },
-            });
-        }
-        Err(e) => {
-            return Ok(AuthResult {
-                installed: true,
-                authenticated: false,
-                version: None,
-                error: Some(e.to_string()),
-            });
-        }
-    };
-
-    // Step 2: Check authentication via `claude auth status`.
-    // Returns JSON with {"loggedIn": true/false} — no API call needed.
-    // `claude --version` always succeeds regardless of auth state, so we
-    // need this separate check to verify the user is actually logged in.
-    let auth_output = command(&binary)
-        .await
-        .arg("auth")
-        .arg("status")
-        .env_remove("CLAUDECODE")
-        .env_remove("CLAUDE_CODE_ENTRYPOINT")
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output()
-        .await;
-
-    let authenticated = match auth_output {
-        Ok(out) if out.status.success() => {
-            let stdout = String::from_utf8_lossy(&out.stdout);
-            // Parse the JSON to check loggedIn field
-            serde_json::from_str::<serde_json::Value>(&stdout)
-                .ok()
-                .and_then(|v| v.get("loggedIn")?.as_bool())
-                .unwrap_or(false)
-        }
-        _ => false,
-    };
-
-    Ok(AuthResult {
-        installed: true,
-        authenticated,
-        version,
-        error: if !authenticated {
-            Some(
-                "Claude CLI is installed but not authenticated. Run `claude login` in a terminal."
-                    .to_string(),
-            )
-        } else {
-            None
-        },
-    })
-}
-
-// ============================================================================
-// Open terminal for login
-// ============================================================================
-
-#[tauri::command]
-pub async fn open_terminal_for_login() -> Result<(), String> {
-    #[cfg(target_os = "macos")]
-    {
-        Command::new("open")
-            .arg("-a")
-            .arg("Terminal")
-            .spawn()
-            .map_err(|e| format!("Failed to open Terminal: {}", e))?;
-        Ok(())
-    }
-    #[cfg(target_os = "linux")]
-    {
-        // Try common terminal emulators
-        let terminals = ["x-terminal-emulator", "gnome-terminal", "xterm"];
-        for term in &terminals {
-            if Command::new(term).spawn().is_ok() {
-                return Ok(());
-            }
-        }
-        Err("Could not find a terminal emulator".to_string())
-    }
-    #[cfg(target_os = "windows")]
-    {
-        Command::new("cmd")
-            .arg("/c")
-            .arg("start")
-            .arg("cmd")
-            .spawn()
-            .map_err(|e| format!("Failed to open terminal: {}", e))?;
-        Ok(())
-    }
-}
-
-// ============================================================================
 // .env file loading
 // ============================================================================
 
@@ -409,36 +249,30 @@ pub async fn load_env_file() -> Result<HashMap<String, String>, String> {
 }
 
 // ============================================================================
-async fn resolve_binary(name: &str) -> Result<String, String> {
-    if which_exists(name).await {
-        return Ok(name.into());
-    }
-    if name == "cursor-agent" && which_exists("agent").await {
-        return Ok("agent".into());
-    }
-    Err(format!("{name} CLI not found on PATH"))
-}
-
 type ModelCache = Mutex<HashMap<String, Vec<String>>>;
 static MODELS: OnceLock<ModelCache> = OnceLock::new();
 
 fn parse_models(text: &str, gemini: bool) -> Vec<String> {
-    text.lines()
+    if !gemini {
+        return cursor::models(text)
+            .into_iter()
+            .filter_map(|m| m["id"].as_str().map(str::to_owned))
+            .collect();
+    }
+    cursor::clean(text)
+        .lines()
         .filter_map(|line| {
             let id = line
                 .trim_start_matches(|c: char| c.is_whitespace() || "-*•".contains(c))
                 .split_whitespace()
-                .next()?;
-            let id = id.trim_start_matches("models/");
-            if gemini && id != "auto" && !id.starts_with("gemini-") {
-                return None;
-            }
-            if !gemini && !id.contains('-') && !matches!(id, "auto" | "composer" | "default") {
-                return None;
-            }
-            id.chars()
-                .all(|c| c.is_ascii_alphanumeric() || "-_./:".contains(c))
-                .then(|| id.to_owned())
+                .next()?
+                .trim_start_matches("models/");
+            (id == "auto"
+                || id.starts_with("gemini-")
+                    && id
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)))
+            .then(|| id.to_owned())
         })
         .collect()
 }
@@ -463,43 +297,45 @@ pub async fn list_cli_models(tool: String, refresh: Option<bool>) -> Result<Vec<
             models.extend(["sonnet", "opus", "haiku"].map(str::to_owned));
         }
         "codex" => {
-            if let Ok(config) = read(".codex/config.toml").parse::<toml::Value>() {
-                if let Some(model) = config.get("model").and_then(|v| v.as_str()) {
-                    models.push(model.into());
-                }
-            }
-            if let Ok(json) = serde_json::from_str::<Value>(&read(".codex/models_cache.json")) {
-                for item in json["models"].as_array().into_iter().flatten() {
-                    if item["visibility"] != "hide" {
-                        if let Some(slug) = item["slug"].as_str() {
-                            models.push(slug.to_owned());
-                        }
-                    }
-                }
-            }
+            models.extend(runtime::codex_models(&runtime::settings(
+                ".codex/models_cache.json",
+            )));
         }
         "cursor-agent" | "gemini" | "gemini-sdk" => {
             let gemini = tool.starts_with("gemini");
-            let bin = resolve_binary(if gemini { "gemini" } else { "cursor-agent" }).await?;
-            let out = timeout(
-                Duration::from_secs(25),
-                command(&bin).await.arg("--list-models").output(),
-            )
-            .await
-            .map_err(|_| format!("{bin} --list-models timed out"))?
-            .map_err(|e| e.to_string())?;
-            let stdout = String::from_utf8_lossy(&out.stdout);
-            let stderr = String::from_utf8_lossy(&out.stderr);
-            let list = parse_models(&stdout, gemini);
-            if !out.status.success() || list.is_empty() {
-                let hint = if gemini {
-                    "Run gemini to sign in"
-                } else {
-                    "Run cursor-agent login"
-                };
-                return Err(format!("{hint}. {stderr} {stdout}"));
+            if gemini {
+                let settings = runtime::settings(".gemini/settings.json");
+                if let Some(name) = settings["model"]["name"]
+                    .as_str()
+                    .or_else(|| settings["model"].as_str())
+                {
+                    models.push(name.into());
+                }
             }
-            models.extend(list);
+            let name = if gemini { "gemini" } else { "cursor-agent" };
+            let list = match runtime::output(name, &["--list-models"], 25).await {
+                Some((true, raw)) => parse_models(&raw, gemini),
+                _ => Vec::new(),
+            };
+            if gemini && !list.iter().any(|id| id.starts_with("gemini-")) {
+                models.extend(
+                    [
+                        "auto-gemini-3",
+                        "gemini-3.8-flash",
+                        "gemini-3.5-flash",
+                        "gemini-3.1-pro",
+                        "gemini-3.1-pro-preview",
+                        "gemini-3.1-flash-lite",
+                        "gemini-2.5-pro",
+                        "gemini-2.5-flash",
+                    ]
+                    .map(str::to_owned),
+                );
+            } else if list.is_empty() {
+                return Err("Cannot load Cursor models. Check login and refresh.".into());
+            } else {
+                models.extend(list);
+            }
         }
         _ => return Err(format!("Unknown CLI: {tool}")),
     }
@@ -529,26 +365,47 @@ fn screenshots(images: &[String]) -> Result<Option<tempfile::TempDir>, String> {
         let bytes = base64::engine::general_purpose::STANDARD
             .decode(data)
             .map_err(|e| e.to_string())?;
-        let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
+        let mut reader = image::ImageReader::new(std::io::Cursor::new(&bytes))
             .with_guessed_format()
             .map_err(|e| e.to_string())?;
         let mut limits = image::Limits::default();
         limits.max_alloc = Some(256 * 1024 * 1024);
         reader.limits(limits);
-        reader
-            .decode()
-            .map_err(|e| e.to_string())?
-            .save(dir.path().join(format!("{i}.png")))
-            .map_err(|e| e.to_string())?;
+        let png = reader.format() == Some(image::ImageFormat::Png);
+        let decoded = reader.decode().map_err(|e| e.to_string())?;
+        let data = if png && decoded.width().max(decoded.height()) <= 1440 {
+            bytes
+        } else {
+            crate::capture::compact_png(decoded.into_rgba8())?
+        };
+        std::fs::write(dir.path().join(format!("{i}.png")), data).map_err(|e| e.to_string())?;
     }
     Ok(Some(dir))
 }
 
-fn configure(cmd: &mut Command, tool: &str, p: &AgentPayload, dir: Option<&tempfile::TempDir>) {
+fn configure(
+    cmd: &mut Command,
+    tool: &str,
+    p: &AgentPayload,
+    dir: Option<&tempfile::TempDir>,
+    cwd: &std::path::Path,
+) -> String {
+    cmd.current_dir(cwd)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     let mut prompt = match &p.system_prompt {
         Some(sys) => format!("{sys}\n\n{}", p.prompt),
         None => p.prompt.clone(),
     };
+    let effort = match p.effort.as_deref() {
+        Some("medium") => "medium",
+        Some("high") => "high",
+        _ => "low",
+    };
+    let sid = p
+        .agent_session_id
+        .as_deref()
+        .filter(|s| !s.trim().is_empty());
     match tool {
         "claude" => {
             cmd.args([
@@ -557,23 +414,49 @@ fn configure(cmd: &mut Command, tool: &str, p: &AgentPayload, dir: Option<&tempf
                 "--output-format",
                 "stream-json",
                 "--include-partial-messages",
+                "--effort",
+                effort,
+                "--tools",
+                if dir.is_some() { "Read" } else { "" },
             ]);
         }
         "codex" => {
-            cmd.args(["exec", "--json", "--skip-git-repo-check"]);
+            cmd.args([
+                "exec",
+                "-c",
+                &format!("model_reasoning_effort={effort}"),
+                "--sandbox",
+                "read-only",
+            ]);
+            if sid.is_some() {
+                cmd.arg("resume");
+            }
+            cmd.args(["--skip-git-repo-check", "--json"]);
         }
         "gemini" => {
-            cmd.args(["-o", "stream-json"]);
+            cmd.args([
+                "--output-format",
+                "stream-json",
+                "--approval-mode",
+                "plan",
+                "-p",
+                "Follow the instructions on stdin.",
+            ]);
+            if p.trust_temporary_workspace {
+                cmd.arg("--skip-trust");
+            }
         }
         "cursor-agent" => {
             cmd.args([
                 "-p",
-                "--mode",
-                "ask",
                 "--output-format",
                 "stream-json",
                 "--stream-partial-output",
-            ]);
+                "--trust",
+                "--workspace",
+            ])
+            .arg(cwd)
+            .args(["--mode", "ask", "--sandbox", "enabled"]);
         }
         _ => unreachable!(),
     }
@@ -582,36 +465,30 @@ fn configure(cmd: &mut Command, tool: &str, p: &AgentPayload, dir: Option<&tempf
             cmd.env("OPENAI_API_KEY", key);
         }
         if tool == "gemini" {
-            cmd.env("GOOGLE_API_KEY", key);
+            cmd.env("GEMINI_API_KEY", key);
         }
     }
     if let Some(model) = p
         .model
         .as_deref()
-        .filter(|s| !s.is_empty() && *s != "default")
+        .map(str::trim)
+        .filter(|m| !matches!(*m, "" | "default" | "auto"))
     {
-        cmd.arg(if matches!(tool, "claude" | "cursor-agent") {
-            "--model"
+        cmd.arg("--model");
+        if tool == "cursor-agent" && !model.contains('[') {
+            cmd.arg(format!("{model}[effort={effort}]"));
         } else {
-            "-m"
-        })
-        .arg(model);
-    }
-    if matches!(tool, "claude" | "cursor-agent") {
-        if let Some(id) = &p.agent_session_id {
-            cmd.arg("--resume").arg(id);
+            cmd.arg(model);
         }
     }
     if let Some(dir) = dir {
-        if tool != "codex" && !p.trust_temporary_workspace {
+        if tool != "codex" {
             cmd.arg(if tool == "gemini" {
                 "--include-directories"
             } else {
                 "--add-dir"
             })
             .arg(dir.path());
-        }
-        if tool != "codex" {
             prompt.push_str("\n\nRead the attached PNG files before answering:");
         }
         for i in 0..p.images.len() {
@@ -623,24 +500,40 @@ fn configure(cmd: &mut Command, tool: &str, p: &AgentPayload, dir: Option<&tempf
             }
         }
     }
-    if tool == "gemini" {
-        cmd.arg(format!("--prompt={prompt}"));
+    if let Some(id) = sid {
+        if tool != "codex" {
+            cmd.arg("--resume");
+        }
+        cmd.arg(id);
+    }
+    if tool == "codex" {
+        cmd.arg("-");
+    }
+    if matches!(tool, "codex" | "gemini") {
+        cmd.stdin(Stdio::piped());
+        prompt
     } else {
         cmd.arg("--").arg(prompt);
+        String::new()
     }
-    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
 }
 
 #[derive(Default)]
 struct Stream {
     output: String,
     delta: bool,
+    cursor_partial: String,
+    explicit_final: bool,
     failure: Option<String>,
 }
 
 impl Stream {
     fn parse(&mut self, v: &Value) -> Option<StreamEvent> {
         let kind = v["type"].as_str()?;
+        let session = ["thread_id", "session_id", "chat_id", "sessionId"]
+            .iter()
+            .find_map(|k| v[*k].as_str().filter(|s| !s.is_empty()))
+            .map(str::to_owned);
         if kind == "turn.failed"
             || v["is_error"] == true
             || kind == "error"
@@ -673,27 +566,30 @@ impl Stream {
                 if std::mem::take(&mut self.delta) {
                     return None;
                 }
-                let content = &v["message"]["content"];
-                let t: String = content
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|b| b["text"].as_str())
-                    .collect();
-                if t == self.output && !t.is_empty() && v.get("timestamp_ms").is_some() {
+                cursor::delta(v, &mut self.cursor_partial)
+            }
+            "message"
+                if v["role"] == "assistant" && v["thought"] != true && v["thinking"] != true =>
+            {
+                cursor::content(&v["content"])
+            }
+            "item.completed"
+                if v["item"]["type"] == "agent_message"
+                    && (v["item"]["phase"].is_null() || v["item"]["phase"] == "final_answer") =>
+            {
+                if self.explicit_final && v["item"]["phase"].is_null() {
                     return None;
                 }
-                t
-            }
-            "message" if v["role"] == "assistant" => v["content"].as_str()?.to_owned(),
-            "item.completed" if v["item"]["type"] == "agent_message" => {
+                self.explicit_final = v["item"]["phase"] == "final_answer";
                 v["item"]["text"].as_str()?.to_owned()
             }
             "result" if self.output.is_empty() => v["result"].as_str().unwrap_or("").to_owned(),
-            "system" | "init" | "result" => String::new(),
+            _ if session.is_some() => String::new(),
             _ => return None,
         };
-        let session = v["session_id"].as_str().map(str::to_owned);
+        if !text.is_empty() {
+            self.failure = None;
+        }
         if text.is_empty() && session.is_none() {
             return None;
         }
@@ -725,25 +621,21 @@ async fn execute(app: AppHandle, tool: &str, p: AgentPayload) -> Result<Vec<Stre
         path
     };
     let dir = screenshots(&p.images)?;
-    // Only the fresh, private directory may be trusted. Never pass a project,
-    // a user-provided path, or the caller's working directory to these flags.
-    let scratch;
-    if p.trust_temporary_workspace && matches!(tool, "gemini" | "cursor-agent") {
-        scratch = tempfile::Builder::new()
-            .prefix("mirage-cli-")
-            .tempdir()
-            .map_err(|e| e.to_string())?;
-        cmd.current_dir(dir.as_ref().unwrap_or(&scratch).path());
-        if tool == "cursor-agent" {
-            cmd.args(["--sandbox", "enabled", "--trust"]);
-        } else {
-            cmd.arg("--skip-trust");
-        }
-    } else {
-        cmd.current_dir(cwd);
-    }
-    configure(&mut cmd, tool, &p, dir.as_ref());
+    // A stable app-owned directory keeps CLI resume scoped to the same workspace.
+    let input = configure(&mut cmd, tool, &p, dir.as_ref(), &cwd);
     let mut child = cmd.spawn().map_err(|e| format!("{bin}: {e}"))?;
+    let stdin = child.stdin.take();
+    let write = async move {
+        use tokio::io::AsyncWriteExt;
+        if let Some(mut pipe) = stdin {
+            if let Err(e) = pipe.write_all(input.as_bytes()).await {
+                if e.kind() != std::io::ErrorKind::BrokenPipe {
+                    return Err(e);
+                }
+            }
+        }
+        Ok(())
+    };
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
     let stderr = child.stderr.take().unwrap();
     let mut stream = Stream::default();
@@ -766,7 +658,8 @@ async fn execute(app: AppHandle, tool: &str, p: AgentPayload) -> Result<Vec<Stre
         input.read_to_end(&mut bytes).await?;
         Ok::<_, std::io::Error>(String::from_utf8_lossy(&bytes).trim().to_owned())
     };
-    let (status, stderr) = tokio::try_join!(read, errors).map_err(|e| format!("{bin}: {e}"))?;
+    let (status, stderr, ()) =
+        tokio::try_join!(read, errors, write).map_err(|e| format!("{bin}: {e}"))?;
     if !status.success() || stream.output.is_empty() || stream.failure.is_some() {
         let mut reason = stream
             .failure
@@ -775,13 +668,16 @@ async fn execute(app: AppHandle, tool: &str, p: AgentPayload) -> Result<Vec<Stre
             reason.push_str("\n");
             reason.push_str(&stderr);
         }
-        if reason.to_lowercase().contains("trust") && !p.trust_temporary_workspace {
+        if tool == "gemini"
+            && reason.to_lowercase().contains("trust")
+            && !p.trust_temporary_workspace
+        {
             reason.insert_str(
                 0,
-                "In Dev space, review the setting for a temporary CLI workspace.\n",
+                "In Dev space, review the Gemini workspace trust setting.\n",
             );
         }
-        return Err(reason);
+        return Err(cursor::clean(&reason));
     }
     Ok(events)
 }
@@ -836,6 +732,103 @@ mod tests {
     }
 
     #[test]
+    fn catalog_filters_internal_models() {
+        let list = json!([{"slug":"good"},{"slug":"internal","visibility":"hide"},{"slug":"codex-auto-review"}]);
+        assert_eq!(runtime::codex_models(&list), ["good"]);
+        assert_eq!(runtime::codex_models(&json!({"models":list})), ["good"]);
+        assert_eq!(
+            parse_models("\x1b[32mfoo\x1b[0m - Fancy (current)\nTip: do this", false),
+            ["auto", "foo"]
+        );
+    }
+
+    #[test]
+    fn session_and_final_answer_only() {
+        let mut stream = Stream::default();
+        for (field, kind) in [
+            ("thread_id", "thread.started"),
+            ("session_id", "init"),
+            ("chat_id", "system"),
+        ] {
+            let event = stream.parse(&json!({"type":kind, (field):"abc"})).unwrap();
+            assert_eq!(event.agent_session_id.as_deref(), Some("abc"));
+            assert!(event.text_chunk.is_none());
+        }
+        stream.parse(&json!({"type":"item.completed","item":{"type":"agent_message","phase":"commentary","text":"ignore"}}));
+        stream.parse(&json!({"type":"item.completed","item":{"type":"agent_message","phase":"final_answer","text":"OK"}}));
+        stream.parse(&json!({"type":"assistant","message":{"content":"!"}}));
+        stream.parse(&json!({"type":"message","role":"assistant","content":[{"text":"."}]}));
+        assert_eq!(stream.output, "OK!.");
+    }
+
+    #[test]
+    fn flags_and_session_continuity() {
+        for tool in ["codex", "claude", "cursor-agent", "gemini"] {
+            for model in ["default", "auto", "", "foo"] {
+                let payload:AgentPayload=serde_json::from_value(json!({"sessionId":"req","agentSessionId":"sid","prompt":"test","model":model,"effort":"medium"})).unwrap();
+                let mut cmd = Command::new(tool);
+                let input = configure(
+                    &mut cmd,
+                    tool,
+                    &payload,
+                    None,
+                    std::path::Path::new("/private/mirage"),
+                );
+                let args: Vec<_> = cmd
+                    .as_std()
+                    .get_args()
+                    .map(|s| s.to_str().unwrap())
+                    .collect();
+                assert_eq!(args.contains(&"--model"), model == "foo");
+                assert!(args.contains(&"sid"));
+                assert_eq!(args.contains(&"--resume"), tool != "codex");
+                assert_eq!(input == "test", matches!(tool, "codex" | "gemini"));
+                match tool {
+                    "codex" => {
+                        assert!(args
+                            .windows(3)
+                            .any(|w| w == ["--sandbox", "read-only", "resume"]));
+                        assert!(args.contains(&"model_reasoning_effort=medium"));
+                        assert!(args.ends_with(&["sid", "-"]));
+                    }
+                    "claude" => {
+                        assert!(args.windows(2).any(|w| w == ["--tools", ""]));
+                        assert!(args.windows(2).any(|w| w == ["--effort", "medium"]));
+                    }
+                    "gemini" => assert!(args.contains(&"plan")),
+                    _ => {
+                        assert!(args.contains(&"--trust"));
+                        assert_eq!(args.contains(&"foo[effort=medium]"), model == "foo");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn limits_screenshot_long_edge_without_upscaling() {
+        for (w, h, expected) in [
+            (2400, 1200, (1440, 720)),
+            (12, 48, (12, 48)),
+            (100, 2000, (72, 1440)),
+        ] {
+            let png = crate::capture::compact_png(image::RgbaImage::new(w, h)).unwrap();
+            let decoded = image::load_from_memory(&png).unwrap();
+            assert_eq!((decoded.width(), decoded.height()), expected);
+        }
+    }
+
+    #[test]
+    fn cursor_sends_a_final_snapshot_after_deltas() {
+        let mut stream = Stream::default();
+        for word in ["Yes", "!"] {
+            stream.parse(&json!({"type":"assistant","timestamp_ms":1,"message":{"content":word}}));
+        }
+        stream.parse(&json!({"type":"assistant","message":{"content":"Yes!"}}));
+        assert_eq!(stream.output, "Yes!");
+    }
+
+    #[test]
     fn streaming_formats() {
         let mut stream = Stream::default();
         for v in [
@@ -862,8 +855,8 @@ mod tests {
         assert!(path.join("1.png").exists());
         for tool in ["codex", "gemini", "claude", "cursor-agent"] {
             let mut cmd = Command::new(tool);
-            configure(&mut cmd, tool, &p, Some(&dir));
-            let args = format!("{cmd:?}");
+            let stdin = configure(&mut cmd, tool, &p, Some(&dir), dir.path());
+            let args = format!("{cmd:?} {stdin}");
             assert!(args.contains("0.png") && args.contains("1.png"));
             assert!(!args.contains("default"));
             if tool == "codex" {

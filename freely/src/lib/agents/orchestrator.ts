@@ -1,3 +1,4 @@
+import { speedSettings } from './preferences';
 import { invoke } from '@tauri-apps/api/core';
 import { FreelyCursorTool } from './cursor/freely-cursor-tool';
 import { FreelyClaudeTool } from './claude/freely-claude-tool.js';
@@ -69,24 +70,6 @@ export class FreelyAgentOrchestrator {
     return (AGENT_PROVIDER_IDS as readonly string[]).includes(id);
   }
 
-  private buildPromptWithHistory(params: AgentExecuteParams): string {
-    if (!params.history?.length) return params.userMessage;
-
-    const MAX_HISTORY_MESSAGES = 20;
-
-    const historyBlock = params.history
-      .slice(-MAX_HISTORY_MESSAGES)
-      .map((m) => {
-        // Escape closing tags to prevent content from breaking the XML-like structure
-        const sanitized = m.content.replace(/<\//g, '&lt;/');
-        return `[${m.role}]: ${sanitized}`;
-      })
-      .join('\n\n');
-
-    return `<conversation_history>\n${historyBlock}\n</conversation_history>\n\n${params.userMessage}`;
-  }
-
-
   async *execute(params: AgentExecuteParams): AsyncIterable<string> {
     const {toolType, signal, model, systemPrompt, imagesBase64} = params;
     if (signal?.aborted) return;
@@ -97,8 +80,11 @@ export class FreelyAgentOrchestrator {
     if (!tool) throw new Error('Unknown CLI provider');
     const sessionId = toSessionID(toolType + '-' + (params.sessionId ?? generateId()));
     const requestId = generateId();
-    const prompt = tool === this.claudeTool || tool === this.cursorTool
-      ? params.userMessage : this.buildPromptWithHistory(params);
+    const prompt = params.userMessage;
+    const {effort,turbo} = speedSettings();
+    const instructions = turbo
+      ? [systemPrompt, "Отвечай сразу и максимально кратко, без вступлений."].filter(Boolean).join("\n")
+      : systemPrompt;
     const queue: string[] = [];
     const waiters: Array<() => void> = [];
     let done = false;
@@ -120,7 +106,7 @@ export class FreelyAgentOrchestrator {
     const key = tool === this.codexTool || tool === this.geminiTool ? params.apiKey : undefined;
     try {
       void tool.executePromptWithStreaming(sessionId, prompt, undefined, undefined, callbacks, undefined,
-        key, {requestId, signal, systemPrompt, model, imagesBase64})
+        key, {requestId, signal, systemPrompt: instructions, model, imagesBase64, effort})
         .then(result => finish(result.error ? new Error(result.error) : undefined))
         .catch(e => finish(e instanceof Error ? e : new Error(String(e))));
       yield* drainQueue(queue, waiters, () => done, () => error, signal);

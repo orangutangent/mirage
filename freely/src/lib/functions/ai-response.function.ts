@@ -15,7 +15,9 @@ import {
   type AgentProviderId,
 } from "@/lib/agents";
 
-function buildEnhancedSystemPrompt(baseSystemPrompt?: string): string {
+import { speedSettings } from "@/lib/agents/preferences";
+
+function buildEnhancedSystemPrompt(baseSystemPrompt?: string, turbo = false): string {
   const responseSettings = getResponseSettings();
   const prompts: string[] = [];
 
@@ -26,7 +28,7 @@ function buildEnhancedSystemPrompt(baseSystemPrompt?: string): string {
   const lengthOption = RESPONSE_LENGTHS.find(
     (l) => l.id === responseSettings.responseLength
   );
-  if (lengthOption?.prompt?.trim()) {
+  if (!turbo && lengthOption?.prompt?.trim()) {
     prompts.push(lengthOption.prompt);
   }
 
@@ -38,7 +40,7 @@ function buildEnhancedSystemPrompt(baseSystemPrompt?: string): string {
   }
 
   // Add markdown formatting instructions
-  prompts.push(MARKDOWN_FORMATTING_INSTRUCTIONS);
+  if (!turbo) prompts.push(MARKDOWN_FORMATTING_INSTRUCTIONS);
 
   return prompts.join(" ");
 }
@@ -74,13 +76,10 @@ export async function* fetchAIResponse(params: {
       return;
     }
 
-    const enhancedSystemPrompt = buildEnhancedSystemPrompt(systemPrompt);
+    const cli = freelyAgentOrchestrator.isAgentProvider(selectedProvider.provider);
+    const enhancedSystemPrompt = buildEnhancedSystemPrompt(systemPrompt, cli && speedSettings().turbo);
 
-    // Route agent-backed providers (claude-code, codex, gemini-sdk) to orchestrator
-    if (
-      selectedProvider.provider &&
-      freelyAgentOrchestrator.isAgentProvider(selectedProvider.provider)
-    ) {
+    if (cli) {
       const variable = selectedProvider.provider === "codex" ? "OPENAI_API_KEY" : "GOOGLE_API_KEY";
       const apiKey = selectedProvider.variables?.[variable] || selectedProvider.variables?.api_key;
 
@@ -88,21 +87,11 @@ export async function* fetchAIResponse(params: {
         selectedProvider.variables?.MODEL ||
         selectedProvider.variables?.model;
 
-      // Claude Code uses --resume for session continuity — skip history to avoid wasted work.
-      // Codex and Gemini need history injected into the prompt (no --resume equivalent).
-      const needsHistory = ["codex", "gemini-sdk"].includes(selectedProvider.provider);
-
       yield* freelyAgentOrchestrator.execute({
         toolType: selectedProvider.provider as AgentProviderId,
         userMessage,
         imagesBase64,
         systemPrompt: enhancedSystemPrompt,
-        history: needsHistory
-          ? history.map((m) => ({
-              role: m.role as "user" | "assistant" | "system",
-              content: typeof m.content === "string" ? m.content : "",
-            }))
-          : undefined,
         sessionId: conversationId,
         apiKey,
         model,

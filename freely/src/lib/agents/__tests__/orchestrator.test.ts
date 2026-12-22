@@ -265,3 +265,48 @@ describe('CLI attachments and resume', () => {
     expect(invoke.mock.calls[1].slice(0, 2)).toEqual(['run_cursor', {payload:expect.objectContaining({agentSessionId:'chat-id'})}]);
   });
 });
+
+describe('CLI continuity and speed', () => {
+  afterEach(() => {
+    localStorage.clear();
+    delete (window as any).__TAURI_INTERNALS__;
+  });
+
+  it.each(AGENT_PROVIDER_IDS)('resumes %s without injecting history', async toolType => {
+    const invoke = vi.fn().mockResolvedValue([
+      {type:'partial',agentSessionId:'real-session'},
+      {type:'partial',textChunk:'OK'},
+    ]);
+    (window as any).__TAURI_INTERNALS__ = {invoke};
+    const orchestrator = new FreelyAgentOrchestrator();
+    const settings = {toolType, sessionId:'chat-one', model:'explicit-model'};
+    await collectAll(orchestrator.execute({...settings,userMessage:'first'}));
+    localStorage.setItem('mirage.turbo','true');
+    localStorage.setItem('mirage.effort','high');
+    await collectAll(orchestrator.execute({...settings,userMessage:'second',history:[{role:'user',content:'first'}]}));
+    const first = invoke.mock.calls[0][1].payload;
+    const second = invoke.mock.calls[1][1].payload;
+    expect(first.agentSessionId).toBeUndefined();
+    expect(second).toMatchObject({model:'explicit-model',prompt:'second',agentSessionId:'real-session',effort:'low'});
+    expect(second.systemPrompt).toContain('без вступлений');
+    expect(second.sessionId).not.toEqual(first.sessionId);
+    await collectAll(orchestrator.execute({...settings,sessionId:'chat-two',userMessage:'next'}));
+    expect(invoke.mock.calls[2][1].payload.agentSessionId).toBeUndefined();
+  });
+});
+
+it("marks a rejected Codex default and preserves a user-selected effort",async()=>{
+  localStorage.clear();
+  localStorage.setItem("mirage.effort","high");
+  const invoke = vi.fn().mockRejectedValue(new Error("The 'gpt-6.3-astra' model is not supported with ChatGPT."));
+  (window as any).__TAURI_INTERNALS__ = {invoke};
+  try {
+    await expect(collectAll(new FreelyAgentOrchestrator().execute({toolType:'codex',userMessage:'test',model:'default'}))).rejects.toThrow("not supported");
+    expect(invoke.mock.calls[0][1].payload.effort).toEqual("high");
+    expect(localStorage.getItem("mirage.codex.rejected.default")).toBe("gpt-6.3-astra");
+    expect(localStorage.getItem("mirage.codex.rejected.gpt-6.3-astra")).toBeTruthy();
+  } finally {
+    localStorage.clear();
+    delete (window as any).__TAURI_INTERNALS__;
+  }
+});

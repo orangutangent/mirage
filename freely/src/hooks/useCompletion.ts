@@ -656,7 +656,7 @@ export const useCompletion = () => {
   // Keyboard arrow key support for scrolling
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (!isPopoverOpen) return;
+      if (!isPopoverOpen || document.querySelector("[data-mirage-dropdown]")) return;
 
       const activeScrollRef = scrollAreaRef.current || scrollAreaRef.current;
       const scrollElement = activeScrollRef?.querySelector(
@@ -684,7 +684,7 @@ export const useCompletion = () => {
   useEffect(() => {
     const handleToggleShortcut = (e: KeyboardEvent) => {
       // Only trigger when popover is open
-      if (!isPopoverOpen) return;
+      if (!isPopoverOpen || document.querySelector("[data-mirage-dropdown]")) return;
 
       // Check for Cmd+K (Mac) or Ctrl+K (Windows/Linux)
       if ((e.metaKey || e.ctrlKey) && e.key === "k") {
@@ -880,7 +880,7 @@ export const useCompletion = () => {
       });
     }
     const escape = (e:KeyboardEvent) => {
-      if (e.key !== "Escape" || e.isComposing) return;
+      if (e.key !== "Escape" || e.isComposing || document.querySelector("[data-mirage-dropdown]")) return;
       e.preventDefault();
       e.stopPropagation();
       if (state.isLoading) cancel();

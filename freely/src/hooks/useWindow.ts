@@ -2,10 +2,13 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { useCallback, useEffect } from "react";
 
+// Several hooks share the overlay. Resize only once for a given layout.
+let lastHeight = 0;
+
 // Helper function to check if any popover is open in the DOM
 const isAnyPopoverOpen = (): boolean => {
   const popoverContents = document.querySelectorAll(
-    "[data-radix-popper-content-wrapper]"
+    "[data-radix-popper-content-wrapper], [data-mirage-dropdown], [data-panel-alert]"
   );
   return popoverContents.length > 0;
 };
@@ -19,13 +22,16 @@ export const useWindowResize = () => {
         return;
       }
 
-      const newHeight = expanded ? 600 : 54;
+      const newHeight = expanded ? 600 : 100;
 
+      if (lastHeight === newHeight) return;
+      lastHeight = newHeight;
       await invoke("set_window_height", {
         window,
         height: newHeight,
       });
     } catch (error) {
+      lastHeight = 0;
       console.error("Failed to resize window:", error);
     }
   }, []);
@@ -56,7 +62,9 @@ export const useWindowResize = () => {
     };
 
     const observer = new MutationObserver(() => {
-      if (!isAnyPopoverOpen()) {
+      if (document.querySelector("[data-mirage-dropdown], [data-panel-alert]")) {
+        resizeWindow(true);
+      } else if (!isAnyPopoverOpen()) {
         resizeWindow(false);
       }
     });

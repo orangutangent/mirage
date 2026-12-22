@@ -38,6 +38,8 @@ fn get_app_version() -> String {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "macos")]
+    let previous = window::foreground_pid();
     // Get PostHog API key
     let posthog_api_key = option_env!("POSTHOG_API_KEY").unwrap_or("").to_string();
     #[allow(unused_mut)]
@@ -119,8 +121,8 @@ pub fn run() {
             speaker::get_input_devices,
             speaker::get_output_devices,
             agents::check_tool_installed,
-            agents::check_claude_authenticated,
-            agents::open_terminal_for_login,
+            agents::runtime::auth_status,
+            agents::runtime::open_login,
             agents::load_env_file,
             agents::run_claude,
             agents::run_codex,
@@ -134,7 +136,7 @@ pub fn run() {
             speaker::transcribe_local,
             speaker::get_local_whisper_status,
         ])
-        .setup(|app| {
+        .setup(move |app| {
             tauri::async_runtime::spawn(agents::cli_path());
             // Migrate pluely.db → freely.db for existing users before the SQL plugin
             // opens the database for the first time.
@@ -145,6 +147,9 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             {
                 init(app.app_handle());
+                // Tao activates the process on launch even when the panel has focus=false.
+                // Yield that initial activation once, before the user begins editing.
+                window::release_launch_focus(app.handle().clone(), previous);
                 let icon = image::load_from_memory(include_bytes!("../icons/menu/44x44.png"))?
                     .into_rgba8();
                 tauri::tray::TrayIconBuilder::new()
