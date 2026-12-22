@@ -81,10 +81,8 @@ export async function* fetchAIResponse(params: {
       selectedProvider.provider &&
       freelyAgentOrchestrator.isAgentProvider(selectedProvider.provider)
     ) {
-      const apiKey =
-        selectedProvider.variables?.OPENAI_API_KEY ||
-        selectedProvider.variables?.GOOGLE_API_KEY ||
-        selectedProvider.variables?.api_key;
+      const variable = selectedProvider.provider === "codex" ? "OPENAI_API_KEY" : "GOOGLE_API_KEY";
+      const apiKey = selectedProvider.variables?.[variable] || selectedProvider.variables?.api_key;
 
       const model =
         selectedProvider.variables?.MODEL ||
@@ -92,7 +90,7 @@ export async function* fetchAIResponse(params: {
 
       // Claude Code uses --resume for session continuity — skip history to avoid wasted work.
       // Codex and Gemini need history injected into the prompt (no --resume equivalent).
-      const needsHistory = selectedProvider.provider !== "claude-code";
+      const needsHistory = ["codex", "gemini-sdk"].includes(selectedProvider.provider);
 
       yield* freelyAgentOrchestrator.execute({
         toolType: selectedProvider.provider as AgentProviderId,

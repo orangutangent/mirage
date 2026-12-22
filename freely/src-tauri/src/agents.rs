@@ -75,7 +75,10 @@ pub async fn cli_path() -> &'static std::ffi::OsString {
                             .collect::<Vec<_>>(),
                     )
                 });
-                paths.extend(versions);
+                // Finder often gets Homebrew's older CLI without interactive NVM setup.
+                if !paths.iter().any(|dir| dir.starts_with(home().join(".nvm"))) {
+                    paths.splice(0..0, versions);
+                }
             }
             paths.extend(std::env::split_paths(&inherited));
             let mut seen = std::collections::HashSet::new();
@@ -127,10 +130,7 @@ pub struct AgentPayload {
     #[serde(rename = "taskId")]
     #[allow(dead_code)]
     pub task_id: Option<String>,
-    #[serde(rename = "permissionMode")]
-    pub permission_mode: Option<String>,
-    #[serde(rename = "workingDirectory")]
-    pub working_directory: Option<String>,
+
     #[serde(rename = "apiKey")]
     pub api_key: Option<String>,
     pub model: Option<String>,
@@ -428,7 +428,7 @@ fn parse_models(text: &str, gemini: bool) -> Vec<String> {
                 .split_whitespace()
                 .next()?;
             let id = id.trim_start_matches("models/");
-            if gemini && !id.starts_with("gemini-") {
+            if gemini && id != "auto" && !id.starts_with("gemini-") {
                 return None;
             }
             if !gemini && !id.contains('-') && !matches!(id, "auto" | "composer" | "default") {
