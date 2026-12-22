@@ -1,50 +1,13 @@
-# Freely
+# Mirage
 
-A lightning-fast, privacy-first AI assistant that works seamlessly during meetings, interviews, and conversations. Built with [Tauri](https://tauri.app) for native performance (~10 MB). Invisible in video calls, screen shares, and recordings.
+**Modified version of Freely and Pluely · 2026-12-22**
 
-## Features
+This fork changes branding and the bundle ID, removes license checks and updates CLI agents, screenshot handling, model selection and keyboard shortcuts. See [CHANGELOG](CHANGELOG.md).
 
-- **Undetectable overlay** — transparent, always-on-top window that bypasses screen capture on macOS, Windows, and Linux
-- **Multi-LLM support** — Claude, OpenAI, Gemini, plus custom providers via API key
-- **Agent backends** — Claude Code CLI, OpenAI Codex, and Gemini with streaming orchestration
-- **Real-time voice input** — speech-to-text with VAD (voice activity detection)
-- **Screenshot analysis** — capture and send screen context to the AI
-- **Persistent history** — SQLite-backed conversation storage
-- **Global shortcuts** — trigger the overlay from anywhere without switching windows
-- **Auto-update** — built-in Tauri updater
+## Build on macOS
 
-## Quick Start
+Use Node 22.12+, Rust 1.88+, Xcode command line tools and CMake 3.x. From the freely directory run `npm ci --legacy-peer-deps`, then `npm run tauri build`. Find Mirage.app in src-tauri/target/release/bundle/macos. The new bundle ID uses separate app storage.
 
-```bash
-# Prerequisites: Node.js 18+, Rust 1.70+, platform build tools (Xcode / MSVC / gcc)
+## Lineage & Acknowledgments
 
-git clone https://github.com/lambdaflows/freely.git
-cd freely/freely
-npm install
-npm run tauri dev
-```
-
-To build a production binary:
-
-```bash
-npm run tauri build
-```
-
-## Tech Stack
-
-| Layer | Technology |
-|-------|-----------|
-| Frontend | React 19, TypeScript, Tailwind CSS, Radix UI |
-| Backend | Rust, Tauri 2 |
-| Database | SQLite (via tauri-plugin-sql) |
-| AI | Claude, OpenAI, Gemini, browser/OS STT |
-| Audio | cpal (cross-platform), VAD |
-
-## Acknowledgments
-
-- **[Pluely](https://github.com/iamsrikanthnani/pluely)** — the original open-source Cluely alternative that Freely was forked from. Created by [Srikanth Nani](https://github.com/iamsrikanthnani).
-- **[Agor](https://agor.live)** ([GitHub](https://github.com/AgorLive)) — a multiplayer canvas for orchestrating AI coding agents. Contributed the Claude Code CLI integration, iTools interface, and multi-agent orchestration.
-
-## License
-
-[GPL-3.0](LICENSE) — copyleft.
+Mirage is a modified version of [Freely](https://github.com/lambdaflows/freely) (GPL-3.0), based on [Pluely](https://github.com/iamsrikanthnani/pluely) by Srikanth Nani (GPL-3.0). [Agor](https://github.com/AgorLive) inspired the CLI agent integration. Original authors retain their copyrights. See LICENSE and CHANGELOG.md.

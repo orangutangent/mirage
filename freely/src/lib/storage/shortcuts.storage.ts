@@ -259,7 +259,7 @@ export const getAllShortcutActions = (): ShortcutAction[] => {
 };
 
 /**
- * Add a custom shortcut action (license required)
+ * Add a custom shortcut action
  */
 export const addCustomShortcutAction = (
   action: ShortcutAction

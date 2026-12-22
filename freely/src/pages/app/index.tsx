@@ -7,7 +7,7 @@ import {
 } from "./components";
 import { useApp } from "@/hooks";
 import { useApp as useAppContext } from "@/contexts";
-import { SparklesIcon } from "lucide-react";
+import logo from "@/assets/mirage.svg";
 import { invoke } from "@tauri-apps/api/core";
 import { ErrorBoundary } from "react-error-boundary";
 import { ErrorLayout } from "@/layouts";
@@ -71,10 +71,10 @@ const App = () => {
             <Button
               size={"icon"}
               className="cursor-pointer"
-              title="Open Dev Space"
+              title="Open dashboard"
               onClick={openDashboard}
             >
-              <SparklesIcon className="h-4 w-4" />
+              <img src={logo} className="size-7" alt="Mirage" />
             </Button>
           </div>
 

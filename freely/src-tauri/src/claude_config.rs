@@ -8,13 +8,13 @@ use std::path::PathBuf;
 use tauri::AppHandle;
 use tauri::Manager;
 
-const DEFAULT_CLAUDE_MD: &str = r#"# Freely Assistant
+const DEFAULT_CLAUDE_MD: &str = r#"# Mirage Assistant
 
-You are an AI coding assistant running inside Freely, a desktop development tool.
+You are an AI coding assistant running inside Mirage, a desktop development tool.
 
 ## Context
-- You are running as an agent provider inside the Freely desktop app
-- The user interacts with you through Freely's chat interface
+- You are running as an agent provider inside the Mirage desktop app
+- The user interacts with you through Mirage's chat interface
 - You have access to the user's filesystem through Claude Code's built-in tools
 
 ## Guidelines
@@ -141,8 +141,8 @@ mod tests {
         let (_tmp, claude_dir) = setup();
         let content = std::fs::read_to_string(claude_dir.join("CLAUDE.md")).unwrap();
         assert!(
-            content.contains("Freely Assistant"),
-            "CLAUDE.md should mention Freely Assistant"
+            content.contains("Mirage Assistant"),
+            "CLAUDE.md should mention Mirage Assistant"
         );
     }
 

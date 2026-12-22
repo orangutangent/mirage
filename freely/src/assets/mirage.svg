@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="stone" x2=".28" y2="1">
+      <stop stop-color="#42464e"/><stop offset="1" stop-color="#0e1015"/>
+    </linearGradient>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#fff"/><stop offset="1" stop-color="#ccced3"/>
+    </linearGradient>
+    <linearGradient id="horizon">
+      <stop stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect x="54" y="54" width="916" height="916" rx="211" fill="url(#stone)" stroke="#555860" stroke-width="3"/>
+  <path d="M288 484a224 224 0 0 1 448 0Z" fill="url(#sun)"/>
+  <path stroke="url(#horizon)" stroke-width="10" d="M112 508h800"/>
+  <g stroke="#eeeef2" stroke-linecap="round">
+    <path d="M307 545h410" stroke-width="23" opacity=".8"/>
+    <path d="M316 590h392" stroke-width="19" opacity=".6"/>
+    <path d="M341 635h342" stroke-width="15" opacity=".43"/>
+    <path d="M383 680h258" stroke-width="12" opacity=".27"/>
+    <path d="M449 722h126" stroke-width="9" opacity=".13"/>
+  </g>
+</svg>

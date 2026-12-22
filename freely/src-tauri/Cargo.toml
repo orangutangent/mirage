@@ -1,12 +1,12 @@
 [package]
-name = "freely"
+name = "mirage"
 version = "0.1.0"
 description = "A lightning-fast, privacy-first AI assistant that works seamlessly during meetings, interviews, and conversations."
 authors = ["Srikanth Nani <srikanthnani1202@gmail.com>"]
 license = "GPL-3.0"
-repository = "https://github.com/iamsrikanthnani/freely"
-homepage = "https://github.com/iamsrikanthnani/freely"
-documentation = "https://github.com/iamsrikanthnani/freely/wiki"
+repository = "https://github.com/orangutangent/freely"
+homepage = "https://github.com/orangutangent/freely"
+documentation = "https://github.com/orangutangent/freely/wiki"
 readme = "../README.md"
 keywords = ["ai-assistant", "tauri", "desktop-app", "privacy-first", "meeting-assistant"]
 categories = ["gui", "multimedia", "accessibility", "science", "development-tools"]
@@ -34,6 +34,8 @@ tauri-plugin-global-shortcut = "2"
 tauri-plugin-keychain = "2.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+tempfile = "3"
+toml = "0.8"
 image = "0.25.6"
 xcap = "0.0.12"
 base64 = "0.22"
@@ -71,4 +73,4 @@ libpulse-simple-binding = "2.29.0"
 tauri-plugin-autostart = "2.5.0"
 
 [dev-dependencies]
-tempfile = "3"
+

@@ -1,6 +1,5 @@
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 mod agents;
-mod api;
 mod claude_config;
 mod capture;
 mod db;
@@ -101,10 +100,6 @@ pub fn run() {
             shortcuts::set_app_icon_visibility,
             shortcuts::set_always_on_top,
             shortcuts::exit_app,
-            api::transcribe_audio,
-            api::chat_stream_response,
-            api::fetch_models,
-            api::check_license_status,
             speaker::start_system_audio_capture,
             speaker::stop_system_audio_capture,
             speaker::manual_stop_continuous,

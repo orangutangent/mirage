@@ -8,9 +8,7 @@ import {
   MonitorIcon,
   HomeIcon,
   PowerIcon,
-  MailIcon,
   CoffeeIcon,
-  GlobeIcon,
   BugIcon,
   MessageSquareTextIcon,
 } from "lucide-react";
@@ -74,18 +72,13 @@ export const useMenuItems = () => {
 
   const footerItems = [
     {
-      icon: MailIcon,
-      label: "Contact Support",
-      href: "mailto:support@freely.app",
-    },
-    {
       icon: BugIcon,
       label: "Report a bug",
-      href: "https://github.com/iamsrikanthnani/freely/issues/new?template=bug-report.yml",
+      href: "https://github.com/orangutangent/freely/issues/new",
     },
     {
       icon: PowerIcon,
-      label: "Quit Freely",
+      label: "Quit Mirage",
       action: async () => {
         await invoke("exit_app");
       },
@@ -98,14 +91,9 @@ export const useMenuItems = () => {
     link: string;
   }[] = [
     {
-      title: "Website",
-      icon: GlobeIcon,
-      link: "https://freely.app",
-    },
-    {
       title: "Github",
       icon: GithubIcon,
-      link: "https://github.com/iamsrikanthnani/pluely",
+      link: "https://github.com/orangutangent/freely",
     },
     {
       title: "Buy Me a Coffee",

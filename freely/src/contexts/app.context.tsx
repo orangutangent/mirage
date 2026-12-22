@@ -133,7 +133,6 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   const [customizable, setCustomizable] = useState<CustomizableState>(
     DEFAULT_CUSTOMIZABLE_STATE
   );
-  const [hasActiveLicense, setHasActiveLicense] = useState<boolean>(true);
   const [supportsImages, setSupportsImagesState] = useState<boolean>(() => {
     const stored = safeLocalStorage.getItem(STORAGE_KEYS.SUPPORTS_IMAGES);
     return stored === null ? true : stored === "true";
@@ -143,14 +142,6 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   const setSupportsImages = (value: boolean) => {
     setSupportsImagesState(value);
     safeLocalStorage.setItem(STORAGE_KEYS.SUPPORTS_IMAGES, String(value));
-  };
-
-  // Freely API State - always disabled (API removed)
-  const [freelyApiEnabled, setFreelyApiEnabledState] = useState<boolean>(false);
-
-  const getActiveLicenseStatus = async () => {
-    // License validation removed - always treated as active
-    setHasActiveLicense(true);
   };
 
   useEffect(() => {
@@ -164,7 +155,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     };
 
     syncShortcuts();
-  }, [hasActiveLicense]);
+  }, []);
 
   // Function to load AI, STT, system prompt and screenshot config data from storage
   const loadData = () => {
@@ -649,10 +640,6 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     loadData();
   };
 
-  const setFreelyApiEnabled = async (_enabled: boolean) => {
-    // Freely API removed - always disabled
-    setFreelyApiEnabledState(false);
-  };
 
   // Create the context value (extend IContextType accordingly)
   const value: IContextType = {
@@ -674,11 +661,6 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     toggleAlwaysOnTop,
     toggleAutostart,
     loadData,
-    freelyApiEnabled,
-    setFreelyApiEnabled,
-    hasActiveLicense,
-    setHasActiveLicense,
-    getActiveLicenseStatus,
     selectedAudioDevices,
     setSelectedAudioDevices,
     setCursorType,

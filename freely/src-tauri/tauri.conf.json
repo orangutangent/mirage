@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Freely",
+  "productName": "Mirage",
   "version": "0.1.0",
-  "identifier": "com.freely.app",
+  "identifier": "dev.orangutangent.mirage",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -13,7 +13,7 @@
     "macOSPrivateApi": true,
     "windows": [
       {
-        "title": "Freely - AI Assistant",
+        "title": "Mirage - AI Assistant",
         "width": 600,
         "height": 54,
         "decorations": false,
@@ -34,8 +34,8 @@
   },
   "bundle": {
     "active": true,
-    "createUpdaterArtifacts": true,
-    "targets": "all",
+    "createUpdaterArtifacts": false,
+    "targets": ["app"],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -43,7 +43,7 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "resources": ["info.plist", "freely.desktop"],
+    "resources": ["info.plist", "mirage.desktop"],
     "macOS": { "minimumSystemVersion": "10.13" }
   },
   "plugins": {
