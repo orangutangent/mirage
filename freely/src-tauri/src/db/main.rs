@@ -17,5 +17,11 @@ pub fn migrations() -> Vec<Migration> {
             sql: include_str!("migrations/chat-history.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 3,
+            description: "editable_mirage_presets",
+            sql: include_str!("migrations/presets.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }

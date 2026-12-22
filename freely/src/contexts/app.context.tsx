@@ -501,7 +501,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         (p) => p.id === selectedAIProvider.provider
       );
       if (provider) {
-        const hasImageSupport = provider.curl?.includes("{{IMAGE}}") ?? false;
+        const hasImageSupport = !!provider.isAgent || !!provider.curl?.includes("{{IMAGE}}");
         setSupportsImages(hasImageSupport);
       } else {
         setSupportsImages(true);
@@ -560,11 +560,19 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       return;
     }
 
+    if (isAgentProvider(provider)) {
+      const key = "mirage.model." + provider;
+      if (variables.MODEL) localStorage.setItem(key, variables.MODEL);
+      else if (!variables.model) variables = {...variables, MODEL: localStorage.getItem(key) || "default"};
+      if (selectedAIProvider.provider === provider && !variables.OPENAI_API_KEY && !variables.GOOGLE_API_KEY && Object.keys(variables).length === 1) {
+        variables = {...selectedAIProvider.variables, ...variables};
+      }
+    }
     // Update supportsImages immediately when provider changes
     const selectedProvider = allAiProviders.find((p) => p.id === provider);
     if (selectedProvider) {
       const hasImageSupport =
-        selectedProvider.curl?.includes("{{IMAGE}}") ?? false;
+        !!selectedProvider.isAgent || !!selectedProvider.curl?.includes("{{IMAGE}}");
       setSupportsImages(hasImageSupport);
     } else {
       setSupportsImages(true);
