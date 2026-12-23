@@ -83,7 +83,7 @@ export class FreelyAgentOrchestrator {
     const prompt = params.userMessage;
     const {effort,turbo} = speedSettings();
     const instructions = turbo
-      ? [systemPrompt, "Отвечай сразу и максимально кратко, без вступлений."].filter(Boolean).join("\n")
+      ? ["Respond immediately and concisely without preamble.", systemPrompt].filter(Boolean).join("\n")
       : systemPrompt;
     const queue: string[] = [];
     const waiters: Array<() => void> = [];

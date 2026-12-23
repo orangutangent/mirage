@@ -288,7 +288,7 @@ describe('CLI continuity and speed', () => {
     const second = invoke.mock.calls[1][1].payload;
     expect(first.agentSessionId).toBeUndefined();
     expect(second).toMatchObject({model:'explicit-model',prompt:'second',agentSessionId:'real-session',effort:'low'});
-    expect(second.systemPrompt).toContain('без вступлений');
+    expect(second.systemPrompt).toContain('without preamble');
     expect(second.sessionId).not.toEqual(first.sessionId);
     await collectAll(orchestrator.execute({...settings,sessionId:'chat-two',userMessage:'next'}));
     expect(invoke.mock.calls[2][1].payload.agentSessionId).toBeUndefined();

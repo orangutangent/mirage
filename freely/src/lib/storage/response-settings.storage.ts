@@ -54,6 +54,7 @@ export const setResponseSettings = (settings: ResponseSettings): void => {
       STORAGE_KEYS.RESPONSE_SETTINGS,
       JSON.stringify(settings)
     );
+    window.dispatchEvent(new Event("mirage-response-settings"));
   } catch (error) {
     console.error("Failed to save response settings:", error);
   }

@@ -279,6 +279,13 @@ pub async fn capture_selected_area(
 
 #[tauri::command]
 pub async fn capture_to_base64(window: tauri::WebviewWindow) -> Result<String, String> {
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(base64) = capture_screen_macos().await {
+            return Ok(base64);
+        }
+    }
+
     let monitor_fallback = window
         .current_monitor()
         .ok()
@@ -395,6 +402,32 @@ pub async fn capture_to_base64(window: tauri::WebviewWindow) -> Result<String, S
     })
     .await
     .map_err(|e| format!("Task panicked: {}", e))?
+}
+
+#[cfg(target_os = "macos")]
+async fn capture_screen_macos() -> Result<String, String> {
+    let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let file = dir.path().join("screen.png");
+    let output = tokio::process::Command::new("/usr/sbin/screencapture")
+        .args(["-x", "-t", "png"])
+        .arg(&file)
+        .output()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !output.status.success() || !file.exists() {
+        let message = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(if message.is_empty() {
+            "Screen Recording permission required".to_string()
+        } else {
+            message
+        });
+    }
+    let bytes = compact_png(
+        image::open(&file)
+            .map_err(|e| e.to_string())?
+            .into_rgba8(),
+    )?;
+    Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
 }
 
 /// Let macOS handle the interactive crosshair and Escape, without focusing a webview.

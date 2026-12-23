@@ -9,6 +9,11 @@ import type { SystemPrompt } from "@/types";
 import { Dropdown } from "./Dropdown";
 import { Zap, X } from "lucide-react";
 import { speedSettings } from "@/lib/agents/preferences";
+import {
+  LANGUAGES,
+  getResponseSettings,
+  updateLanguage,
+} from "@/lib";
 
 type Auth = { installed: boolean; loggedIn: boolean; detail: string };
 type Accounts = Record<string, Auth>;
@@ -113,6 +118,7 @@ export function AgentControls({ compact = false }: { compact?: boolean }) {
   const [testing, setTesting] = useState(false);
   const [result, setResult] = useState("");
   const [prompts, setPrompts] = useState<SystemPrompt[]>([]);
+  const [language, setLanguage] = useState(() => getResponseSettings().language);
   const sequence = useRef(0);
 
   async function load(refresh = false) {
@@ -229,13 +235,16 @@ export function AgentControls({ compact = false }: { compact?: boolean }) {
     }
     function syncSpeed() {
       setSpeed(speedSettings());
+      setLanguage(getResponseSettings().language);
     }
     window.addEventListener("focus", refreshSoon);
     window.addEventListener("storage", syncSpeed);
+    window.addEventListener("mirage-response-settings", syncSpeed);
     return () => {
       clearTimeout(timer);
       window.removeEventListener("focus", refreshSoon);
       window.removeEventListener("storage", syncSpeed);
+      window.removeEventListener("mirage-response-settings", syncSpeed);
     };
   }, []);
   useEffect(() => {
@@ -345,6 +354,22 @@ export function AgentControls({ compact = false }: { compact?: boolean }) {
               String(selected.id),
             );
           else localStorage.removeItem(STORAGE_KEYS.SELECTED_SYSTEM_PROMPT_ID);
+        }}
+      />
+      <Dropdown
+        label="Response language"
+        value={language}
+        placeholder="Language"
+        options={[
+          ...LANGUAGES.filter((l) => l.id === "russian" || l.id === "english"),
+          ...LANGUAGES.filter((l) => l.id !== "russian" && l.id !== "english"),
+        ].map((l) => ({
+          value: l.id,
+          label: `${l.flag} ${l.name}`,
+        }))}
+        onChange={(value) => {
+          updateLanguage(value);
+          setLanguage(value);
         }}
       />
       <button
